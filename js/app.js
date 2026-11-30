@@ -801,7 +801,8 @@ window.C01 = window.C01 || {};
       var had = ((S.queue && S.queue.items) || []).some(function (q) { return q.container_id === r.container_id; });
       /* v0.3.69 (R12Y9 · #370 · エンジン out_confirm_all_fields): 行の need_fields (再確認の理由の項目) が全部 人の値になってから 確認済 (1 項目だけの確認で Compass入力 にならない) */
       var needLeft = (r.need_fields || []).filter(function (f) { return !human[f]; });
-      if (had && !open.length && Object.keys(human).length && !needLeft.length) st = '確認済';
+      /* v0.3.93 (R12Y81U1): カードの無い行でも need_fields が全部 人の値 = 確認済 (エンジン: 人の値 + 開いたカード 0 = 確認済 と同じ) */
+      if ((had || (r.need_fields || []).length) && !open.length && Object.keys(human).length && !needLeft.length) st = '確認済';
     }
     return { st: st, human: human };
   }
@@ -1686,6 +1687,24 @@ window.C01 = window.C01 || {};
       if (!v) { block.push('CT が分かりません — 先に CT を確認してください'); return; }
       acts.push({ iv: iv.iv_no, ct: r.ct, field: 'ct', value: String(v), source: q ? keepSrc(q, 'ct', v) : (r.photos ? '写真' : '搬入票'), queue_id: qid });
     };
+    /* v0.3.93 (R12Y81U1 · #423): 残りの項目 (エンジン 値の確認 fields_left · 無い = 行の need_fields) を 1 項目ずつ confirm_value。
+       人の値がある項目は送らない (CT だけ送ると 先の人の値に負けて superseded · 残りが永久に埋まらなかった)。
+       値 = カードの final (無ければ 行の値)。queue_id = 最初の 1 項目だけ カード · ほかは 項目ごと (エンジンは 同じ queue_id の 2 つ目を superseded にする) */
+    var leftq = function (q) {
+      var fl = q && (q.fields_left || []).length ? q.fields_left : (r.need_fields || []);
+      var fq = q || qItems().filter(function (y) { return y.container_id === r.container_id && y.field_sources; })[0] || null;
+      var first = !!q;
+      fl.forEach(function (fd) {
+        if (x.human[fd]) return;
+        var fv = q && q.final ? q.final[fd] : null;
+        var v = fv != null && fv !== '' ? fv : r[fd];
+        if (v == null || v === '') { block.push(FIELD_LABEL[fd] + ' が空欄 — ✎ 修正で入力してください'); return; }
+        if (fd === 'ct') v = String(v);
+        acts.push({ iv: iv.iv_no, ct: r.ct, field: fd, value: v, source: fq ? keepSrc(fq, fd, v) : (fd === 'ct' && r.photos ? '写真' : '搬入票'), queue_id: first ? q.queue_id : editQid(r, fd) });
+        first = false;
+      });
+    };
+    var needLeft = (r.need_fields || []).filter(function (fd) { return !x.human[fd]; });
     open.forEach(function (q) {
       if (q.kind === '値の違い' && q.field) {
         var v = cur(q.field);
@@ -1693,11 +1712,28 @@ window.C01 = window.C01 || {};
         acts.push({ iv: iv.iv_no, ct: r.ct, field: q.field, value: v, source: keepSrc(q, q.field, v), queue_id: q.queue_id });
       } else if (q.kind === '手入力') block.push(FIELD_LABEL[q.field] + ' が空欄 — 原本を見て入力してください');
       else if (q.kind === '写真のCT') block.push('写真の CT が分かりません — 確認・入力 で選んでください');
+      else if (q.kind === VCHK && (q.fields_left || []).length) leftq(q);
       else if (q.kind === PHOTO_SET || q.kind === VCHK) ctq(q, q.queue_id);
       else block.push(kindLabel(q.kind) + ' を先に処理してください');
     });
-    if (!open.length) ctq(null, editQid(r, 'ct'));
+    if (!open.length) { if (needLeft.length) leftq(null); else ctq(null, editQid(r, 'ct')); }
     return { acts: acts, block: block };
+  }
+  /* v0.3.93 (R12Y81U1 · #423): 値の確認 (fields_left) = 「確認する」 で確認する項目を 値 · 出典 と一緒に表で (人の値がある項目は 「確認済」)。
+     シール + 理由 SEAL_FORMAT = シールの段を 橙 + 理由の文 */
+  function vchkLeftHtml(q, iv, r, ov) {
+    var fl = q.fields_left || [];
+    if (!fl.length) return '';
+    var x = statusOf(r, iv, ov), fst = q.field_source_text || {};
+    var sf = (q.reason_codes || r.reasons || []).indexOf('SEAL_FORMAT') >= 0;
+    return '<table class="c01-vleft" data-vleft="' + esc(fl.join(',')) + '"><thead><tr><th colspan="3">「確認する」 で確認する項目 ' + fl.length + '</th></tr></thead><tbody>' +
+      fl.map(function (fd) {
+        var h = x.human[fd], fv = q.final ? q.final[fd] : null, v = h ? h.value : (fv != null && fv !== '' ? fv : r[fd]);
+        var warn = fd === 'seal' && sf && !h;
+        return '<tr data-vlf="' + fd + '"' + (warn ? ' class="w" data-sealfmt' : '') + '><th>' + FIELD_LABEL[fd] + '</th><td class="mono">' + (v == null || v === '' ? '<span class="t2">—</span>' : num(v)) + '</td><td class="t2">' +
+          (h ? '確認済（' + esc(staffName(h.by)) + '）' : esc(fst[fd] || '')) +
+          (warn ? '<br><span class="c01-vlw">' + esc(REASON_TEXT.SEAL_FORMAT[0] + REASON_TEXT.SEAL_FORMAT[1]) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
   }
   function keepRow(iv, r, after) {
     if (!S.me) { toast('担当者を選んでください（右上）', 'warn'); return; }
@@ -1706,6 +1742,7 @@ window.C01 = window.C01 || {};
     var vals = EDIT_FIELDS.map(function (fd) { var v = statusOf(r, iv, overlay()).human[fd]; v = v ? v.value : r[fd]; return FIELD_SHORT[fd] + ' ' + (v == null || v === '' ? '—' : (typeof v === 'number' ? v.toLocaleString('en-US') : v)); });
     var html = '<h3>このまま確認（OK）</h3><p>値を変えずに <b>確認済</b> にします（記録されます · 各項目の 「元に戻す」 で戻せます）。</p>' +
       '<p class="t2 mono">' + esc((r.ct || '（CT 不明）') + ' · ' + iv.iv_no) + '</p><p class="mono c01-keepvals">' + esc(vals.join(' · ')) + '</p>' +
+      '<p class="c01-keepleft" data-keepleft="' + esc(pl.acts.map(function (f) { return f.field; }).join(',')) + '">確認する項目: ' + esc(pl.acts.map(function (f) { return FIELD_SHORT[f.field]; }).join(' · ')) + '</p>' +   /* v0.3.93 (R12Y81U1) */
       (compassIsDone(iv) ? '<p class="c01-warn2">COMPASS には入力済み</p>' : '') +
       '<div class="c01-mbtns"><button class="c01-btn-pri" id="keep-go">確認済にする</button><button class="c01-btn-ghost2" data-close>やめる</button></div>';
     showModal(html, 'c01-modal-keep');
@@ -3356,7 +3393,7 @@ window.C01 = window.C01 || {};
       } else if (q.kind === VCHK) {
         /* v0.3.24 (R7X Part A ②): 値の確認 = 理由 (説明 1 行 + ?) · 今の値と出典 (✎ 修正可) · 「確認する」 = このまま確認 */
         var vrow = q.container_id && iv ? iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0] : null;
-        html += '<div class="c01-vchk"><p class="c01-reason">' + (vrow ? reasonInfos(vrow, [q]).map(reasonLine).join('<br>') : esc(q.note || '')) + '</p></div>';
+        html += '<div class="c01-vchk"><p class="c01-reason">' + (vrow ? reasonInfos(vrow, [q]).map(reasonLine).join('<br>') : esc(q.note || '')) + '</p>' + (vrow ? vchkLeftHtml(q, iv, vrow, ov) : '') + '</div>';
         if (vrow) { var fsv = q.field_source_text || {}; html += EDIT_FIELDS.map(function (x) { return editCell(iv, vrow, x, fsv[x], ov); }).join(''); }
       } else if (q.kind === IDIFF) {
         /* v0.3.52 (R10W · #307): 入力後の差異 = 入力値 · 新しい値 を並べる (違う所だけ赤) · 原本の書類 · 写真 */
