@@ -1,5 +1,5 @@
 /* ✦ Powered by LEENAI Automation System
-   S/I Excel (LOTOS マクロ用 · 1 シート) — 試案 si_excel v0.1 (2026-12-02 genso · #444 · 켜기 0)
+   S/I Excel (LOTOS マクロ用 · 1 シート) — si_excel v1.0 (TOOL v0.3.95 · R12Y84U12 · #444 · #445 · #446)
    目的: D-03 S/I PDF (renderSI) に書かれる「すべての項目 · 同じ値 · 同じ規則」を 1 シートの Excel に。
    作り方: TOOL が既に開いている D-03 iframe (customs.js d03()) の中の S · currentSi · aggregateItems · computeTotals ·
            podLines · getPol · substituteBlText1 · itemNameForContainer · BL_TEXT を そのまま呼ぶ (D-03 の変更 0)。
@@ -8,7 +8,9 @@
        数字は数字のセル · DESCRIPTION OF GOODS は PDF と同じ改行で 1 セル · 最後の行 ✦。
    注意: descBlock (DESCRIPTION OF GOODS) の組み立ては renderSI 5240~5261 と同じ式を写したもの (renderSI が値を外に出さないため)。
          D-03 側でこの式が変わったら ここも合わせる (試験 = PDF の文字と突き合わせ)。
-   켜기: 이 파일은 index.html 에 넣지 않음 (시안). 붙이는 길 = C01.SIX.forBroker / C01.SIX.attach (송부 흐름에서 부르지 않음). */
+   v1.0 (#445): 通関業者の表 (customs_broker_req.json) の si_excel (港の一覧 · 今は LOTOS = TOKYO だけ) に IV の POL が入る時だけ
+       送付 · 下書き に いつも添付 (職員の選択なし)。送る直前に check() — シート 1 つ · 項目の名前 = S/I の項目の表 (LABELS) だけ ·
+       S/I の外の言葉 (FORBID: 単価 · 金額 · CIF · FOB · 保険 · 支払 · 契約 · Partial · ETD · ETA · 通貨) 0 · 違えば 添付しない (PDF だけ + 黄色)。 */
 (function (root) {
   'use strict';
   var FOOT = '✦ Powered by LEENAI Automation System';
@@ -135,7 +137,7 @@
     var w = frame && frame.contentWindow;
     if (!w || !w.XLSX) return { ok: false, error: 'D-03 の画面または XLSX がありません' };
     var d;
-    try { d = w.eval('(' + SIX_INNER.toString() + ')')(o || {}); }
+    try { d = w.eval('(' + (root.C01 && root.C01.SIX && root.C01.SIX._inner || SIX_INNER).toString() + ')')(o || {}); }
     catch (e) { return { ok: false, error: 'S/I の値を読めません（' + (e && e.message || e) + '）' }; }
     var X = w.XLSX, ws = {}, r = 0;
     function put(row) { row.forEach(function (v, c) { ws[X.utils.encode_cell({ r: r, c: c })] = cell(v); }); r++; }
@@ -157,18 +159,76 @@
     return { ok: true, name: (d.iv || 'SI') + '_SI.xlsx', b64: b64, data: d };
   }
 
-  /* ── 붙이는 길 시안 (켜기 0 · 송부 흐름에서 부르지 않음) ──
-     forBroker(req): 통관업자 표 customs_broker 의 si_excel 칸이 true 일 때만 (처음 = LOTOS 만)
-     attach(frame, o, files): PDF 첨부 목록 files 에 Excel 을 더함. 실패 = PDF 만 + 노랑 안내.
-     (S/I 고르기: PDF 와 같은 S.siSino 를 씀 → D-03 「Excel ダウンロード」 (S/I① 고정) 와 달리 PDF 와 늘 같은 S/I) */
-  function forBroker(req) { return !!(req && req.si_excel === true); }
-  function attach(frame, o, files) {
-    var r = build(frame, o);
-    if (!r.ok) return { files: files, warn: 'S/I Excel を作れませんでした — PDF だけ送ります（' + r.error + '）' };
-    return { files: files.concat([{ name: r.name, b64: r.b64, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }]), warn: '' };
+  /* ── S/I の外の情報 0 の検査 (送る直前 · 作った xlsx を読み直して見る) ── */
+  var TITLE = 'SHIPPING INSTRUCTION';
+  /* 項目の表 = relay staged genso_444 si_fields.md (renderSI の T 97 個) と同じ 38 項目 · 同じ順 */
+  var LABELS = ['SHIPPER', 'SHIPPER (ADDRESS)', 'SHIPPER (TEL)', 'SHIPPER (FAX)', 'BOOKING NUMBER', 'キャリアコード', 'B/L NUMBER', 'CONSIGNEE',
+    'FORWARDING AGENT', 'NOTIFY PARTY/INTERMEDIATE CONSIGNEE', 'NOTIFY PARTY/INTERMEDIATE CONSIGNEE (ADDRESS)', 'NOTIFY PARTY/INTERMEDIATE CONSIGNEE (TEL)',
+    'NOTIFY PARTY/INTERMEDIATE CONSIGNEE (FAX)', 'FAX NUMBER:', 'メールアドレス', 'ALSO NOTIFY/DOMESTIC ROUTING/', 'INITIAL CARRIAGE (MODE)', 'PLACE OF RECEIPT',
+    'EXPORT CARRIER (Vessel, voyage)', 'PORT OF LOADING', 'PORT OF DISCHARGE', 'PLACE OF DELIVERY', 'DESCRIPTION OF PACKAGES AND GOODS (INVOICE NO)', 'SHIPPING MARK',
+    'DESCRIPTION OF GOODS', 'MEASUREMENT (M3)', 'QUANTITY', 'QUANTITY (単位)', 'GROSS WEIGHT (MT)', 'TARE WEIGHT (MT)', 'Ocean Freight',
+    'Loading Terminal Handling Charge / Container Handling Charge', 'Destination Terminal Handling Charge / Container Handling Charge', 'Place of issue / Prepaid at',
+    'Bill(s) of Lading', 'Booking NO', 'Invoice NO', 'SHIPPING MARK (CONTAINER LOADING PLAN)'];
+  var FORBID = [/\bUNIT\s*PRICE\b/i, /\bAMOUNT\b/i, /\bCIF\b/i, /\bFOB\b/i, /\bINSURANCE\b/i, /\bPAYMENT\b/i, /\bCONTRACT\b/i, /\bPARTIAL\b/i,
+    /\bETD\b/i, /\bETA\b/i, /単価/, /金額/, /US\$/i, /\bJPY\b/i];
+  function forbidHit(t) {
+    t = String(t == null ? '' : t);
+    for (var i = 0; i < FORBID.length; i++) { var m = t.match(FORBID[i]); if (m) return m[0]; }
+    return '';
   }
+  /* X = SheetJS · b64 = 作った xlsx · → { ok, why } (why = 職員に見せる短い理由 · 値は出さない) */
+  function check(X, b64) {
+    var wb;
+    try { wb = X.read(b64, { type: 'base64' }); } catch (e) { return { ok: false, why: 'Excel を読み直せません' }; }
+    if (!wb || wb.SheetNames.length !== 1 || wb.SheetNames[0] !== 'SI') return { ok: false, why: 'シートが 1 つ (SI) ではありません' };
+    var ws = wb.Sheets.SI, rg = X.utils.decode_range(ws['!ref'] || 'A1');
+    if (rg.e.c > HEAD.length - 1) return { ok: false, why: '列が多すぎます' };
+    if ((ws['!merges'] || []).length) return { ok: false, why: '結合セルがあります' };
+    var v = function (r, c) { var x = ws[X.utils.encode_cell({ r: r, c: c })]; return x ? x.v : undefined; };
+    var hit = '';
+    Object.keys(ws).forEach(function (k) { if (k.charAt(0) !== '!' && !hit) hit = forbidHit(ws[k].v); });
+    if (hit) return { ok: false, why: 'S/I に無い言葉があります（' + hit + '）' };
+    if (v(0, 0) !== TITLE || v(1, 0) !== '項目' || v(1, 1) !== '内容') return { ok: false, why: '見出しが違います' };
+    var r = 2, i;
+    for (i = 0; i < LABELS.length; i++, r++) {
+      if (v(r, 0) !== LABELS[i]) return { ok: false, why: 'S/I の項目の表に無い項目です（' + (r + 1) + ' 行）' };
+      for (var c = 2; c <= rg.e.c; c++) if (v(r, c) !== undefined) return { ok: false, why: '項目の行に余分な値があります（' + (r + 1) + ' 行）' };
+    }
+    if (v(r, 0) !== undefined || v(r, 1) !== undefined) return { ok: false, why: '項目の後に余分な行があります' };
+    r++;
+    if (v(r, 0) !== 'CONTAINER LOADING PLAN') return { ok: false, why: 'コンテナ表がありません' };
+    r++;
+    for (i = 0; i < HEAD.length; i++) if (v(r, i) !== HEAD[i]) return { ok: false, why: 'コンテナ表の見出しが違います' };
+    r++;
+    var n = 0;
+    while (typeof v(r, 0) === 'number') { if (v(r, 0) !== n + 1) return { ok: false, why: 'コンテナ表の番号が違います' }; n++; r++; }
+    if (!n || v(r, 0) !== 'TOTAL') return { ok: false, why: 'コンテナ表の TOTAL がありません' };
+    r += 2;
+    if (v(r, 0) !== FOOT || r !== rg.e.r) return { ok: false, why: '表の後に余分な行があります' };
+    return { ok: true, why: '', n_ct: n };
+  }
+  /* 通関業者の表の si_excel (港の一覧) に この IV の POL が入るか — ports = customs.js reqOf の six */
+  function wantFor(ports, pol) {
+    var p = String(pol || '').trim().toUpperCase();
+    return !!p && (ports || []).some(function (x) { return String(x || '').trim().toUpperCase() === p; });
+  }
+  /* 送付 · 下書き の添付を作る: build → IV · POL (S/I の PORT OF LOADING) を確かめる → check → { ok, name, b64, bytes, why } */
+  function make(frame, o, iv, pol) {
+    var r = build(frame, o);
+    if (!r.ok) return { ok: false, why: r.error };
+    if (r.name !== String(iv) + '_SI.xlsx' || r.data.iv !== String(iv)) return { ok: false, why: 'D-03 の IV が違います' };
+    var lp = '';
+    r.data.fields.forEach(function (f) { if (f[0] === 'PORT OF LOADING') lp = String(f[1] || ''); });
+    var P = String(pol || '').trim().toUpperCase();
+    if (!P || lp.trim().toUpperCase().indexOf(P) !== 0) return { ok: false, why: 'S/I の PORT OF LOADING が ' + (P || '?') + ' ではありません' };
+    var ck = check(frame.contentWindow.XLSX, r.b64);
+    if (!ck.ok) return { ok: false, why: ck.why };
+    return { ok: true, name: r.name, b64: r.b64, bytes: Math.floor(r.b64.length * 3 / 4), n_ct: ck.n_ct, why: '' };
+  }
+  var WARN = 'S/I Excel を作れませんでした — PDF だけ送ります';
+  var MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-  var api = { build: build, forBroker: forBroker, attach: attach, _inner: SIX_INNER, HEAD: HEAD, version: 'si_excel v0.1' };
+  var api = { build: build, check: check, make: make, wantFor: wantFor, forbidHit: forbidHit, LABELS: LABELS, HEAD: HEAD, WARN: WARN, MIME: MIME, _inner: SIX_INNER, version: 'si_excel v1.0' };
   root.C01 = root.C01 || {};
   root.C01.SIX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

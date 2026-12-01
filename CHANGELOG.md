@@ -2,6 +2,15 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.95 (2026-12-01) — R12Y84U12 (#444 · #445 · #446): 通関書類送付 — LOTOS 東京 に S/I Excel も添付
+
+- js/si_excel.js (si_excel v1.0 · 원조토르 시안 v0.1 genso444-si-excel 85009b9 を合わせた): D-03 S/I PDF (renderSI) と同じ値 · 同じ規則の 1 シート Excel ({IV}_SI.xlsx)。
+- 通関業者の表 (customs_broker_req.json) の si_excel (港の一覧 · 今は LOTOS = TOKYO) に IV の POL が入る時だけ、送信 · 下書きで保存 に いつも添付 (職員の選択なし)。確認窓の 添付 に 「S/I Excel 添付: {IV}_SI.xlsx」 · 確認の文にも 1 行。
+- 送る直前の検査 (C01.SIX.check): シート 1 つ (SI) · 項目の名前 = S/I の項目の表 (38) だけ · 表の後に余分な行 0 · 結合 0 · S/I の外の言葉 (UNIT PRICE · AMOUNT · CIF · FOB · INSURANCE · PAYMENT · CONTRACT · PARTIAL · ETD · ETA · 単価 · 金額 · US$ · JPY) 0 · IV 同じ · S/I の PORT OF LOADING = IV の POL。どれかが違う · 作れない = 添付しない (PDF だけ) + 黄色 「S/I Excel を作れませんでした — PDF だけ送ります」 (送付は止めない)。
+- source.js customsSend: 添付 = PDF + (S/I Excel 0 か 1 · 名前 {IV}_SI.xlsx だけ)。下書きを読み直して 「isInline でない添付 = 作ったファイルの一覧と同じ」 (R12Y3 の 「ちょうど 1 つ」 を広げた)。
+- 送付記録 customs_sent / customs_draft に si_excel (file · bytes · n_ct / error)。設定 C01.CUSTOMS.siExcel ('on' | 'off')。
+- 試験 tests/test_customs_r12y84u12.py (27)。
+
 ## 0.3.94 (2026-12-01) — R12Y84U4 (#425): 業者・IV未定 · 未分類FAX カードに 「検査書類（COTECNA）」
 
 - 検査会社の検査書類 · 検査写真が 業者・IV未定 になった時、IV を選んで (同じ送信元の最近の IV (エンジン insp_iv_recent) → 候補の IV · 直接入力) 「検査書類（COTECNA）」 → _actions insp_doc。エンジンが その IV の COTECNA フォルダ (書類 = _書類 · 写真 = _BALING) に入れる。値 · 行 · 判定は変わらない · 同じ内容が もうある時は 入れない。

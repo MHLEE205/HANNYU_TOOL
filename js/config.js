@@ -7,7 +7,7 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.94',
+  version: '0.3.95',
   date: '2026-12-01',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
@@ -100,7 +100,10 @@ C01.CUSTOMS = {
      リンクを作れない (「全員」 の範囲にならない · 置けない · shareTimeoutSec 秒を超えた) = 止めずに 0.3.76 の動き (PDF だけ + Outlook で添付) · _actions customs_share_error */
   shareLink: 'on',
   shareDays: 7,
-  shareTimeoutSec: 180
+  shareTimeoutSec: 180,
+  /* v0.3.95 (R12Y84U12 · #445): S/I Excel ({IV}_SI.xlsx · js/si_excel.js) — 'on' = 通関業者の表 (customs_broker_req.json) の si_excel の港に
+     IV の POL が入る時 (今は LOTOS の TOKYO だけ) 送信 · 下書き に いつも添付 · 作れない / 検査に通らない = PDF だけ + 黄色 · 'off' = 付けない */
+  siExcel: 'on'
 };
 
 /* v0.3.37 (R9K Part A-1 · 決定 #263 · #264): 催促 送信直前の確認 — エンジン notify/remind.guard と同じ決まり (エンジンが下書きに付けた allow を使う)。

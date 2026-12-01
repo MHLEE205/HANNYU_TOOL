@@ -17,7 +17,9 @@
    道 1 · 2 = 宛先の通関業者 ≠ 乙仲 なら 赤 + 「宛先を確認しました」
    v0.3.85 (R12Y60 · #405 · #407): 道 3 (この港へ最近送った宛先 の提案) を無くした — ① (B-03 の件名 · 前の形 · 会社のメールボックス) が見つからない =
    宛先 · 宛名 は空 + 赤 「新規通関依頼メールが見つかりません — 担当（宛先）が分かりません」 · 職員が入れる (manual · 「宛先を確認しました」 の後 · 乙仲 と違えば 赤) ·
-   宛名 = ① のあいさつ · 同じ会話 · この IV の送付記録 だけ (ほかの IV · 港 · 乙仲 の記録は使わない) */
+   宛名 = ① のあいさつ · 同じ会話 · この IV の送付記録 だけ (ほかの IV · 港 · 乙仲 の記録は使わない)
+   v0.3.95 (R12Y84U12 · #444 · #445): S/I Excel ({IV}_SI.xlsx · js/si_excel.js) — 通関業者の表の si_excel (港の一覧 · 今は LOTOS = TOKYO) に
+   この IV の POL が入る時だけ 送信 · 下書き に いつも添付 (PDF + Excel)。作れない · 検査 (S/I の外の言葉 · 項目の表) に通らない = PDF だけ + 黄色 (止めない) */
 'use strict';
 window.C01 = window.C01 || {};
 
@@ -741,19 +743,48 @@ C01.customs = (function () {
     var rq = api().S.customsReq;
     if (!rq || !rq.domains) return { on: false, extra: [], brokers: [], unknown: [] };
     var our = String((C01.CUSTOMS && C01.CUSTOMS.ourDomain) || 'leenearcorp.com').toLowerCase();
-    var ex = [], br = [], unk = [];
+    var ex = [], br = [], unk = [], six = [];
     rc.to.concat(rc.cc).forEach(function (x) {
       var ad = String(x.a || '').trim().toLowerCase(), d = domOf(ad);
       if (!d || d === our) return;
       var hit = (rq.addrs || {})[ad] || rq.domains[d];
       if (!hit) { if (unk.indexOf(d) < 0) unk.push(d); return; }
       if (br.indexOf(hit.broker) < 0) br.push(hit.broker);
+      /* v0.3.95 (#445): S/I Excel を付ける港 (表の si_excel · TOOL だけが読む) */
+      (Array.isArray(hit.si_excel) ? hit.si_excel : []).forEach(function (p) { p = String(p || '').trim().toUpperCase(); if (p && six.indexOf(p) < 0) six.push(p); });
       (hit.extra || []).forEach(function (k) { if (ex.indexOf(k) < 0) ex.push(k); });
     });
     ex.sort(function (p, q) { return (p === 'PHOTO' ? 0 : 1) - (q === 'PHOTO' ? 0 : 1); });
-    return { on: true, extra: ex, brokers: br, unknown: unk };
+    return { on: true, extra: ex, brokers: br, unknown: unk, six: six };
   }
-  function reqNow() { return st && st.route ? reqOf(recips()) : { on: false, extra: [], brokers: [], unknown: [] }; }
+  function reqNow() { return st && st.route ? reqOf(recips()) : { on: false, extra: [], brokers: [], unknown: [], six: [] }; }
+  /* ── v0.3.95 (R12Y84U12 · #445): S/I Excel — 'on' = 表の si_excel の港 × IV の POL の時 いつも添付 · 'off' = 付けない ──
+     sixNow() = null (付けない) | { ok: true, name, b64, bytes } | { ok: false, why } (PDF だけ + 黄色)。同じ PDF (st.d03) の間は 1 回だけ作る */
+  function sixCfg() { return C01.CUSTOMS && C01.CUSTOMS.siExcel === 'on' ? 'on' : 'off'; }
+  function sixWant() {
+    if (!st || st.step !== '完了' || sixCfg() !== 'on' || !C01.SIX) return false;
+    var iv = api().ivById(st.iv) || {};
+    return C01.SIX.wantFor(reqNow().six, iv.pol);
+  }
+  function sixNow() {
+    if (!sixWant()) return null;
+    var r = st.d03;
+    if (!r || !r.ok) return null;
+    if (st.sixFor === r && st.six) return st.six;
+    var iv = api().ivById(st.iv) || {}, x;
+    try { x = C01.SIX.make(frame, { bl: r.picks && r.picks.bl ? r.picks.bl.v : undefined }, st.iv, iv.pol); }
+    catch (e) { x = { ok: false, why: String(e && e.message || e) }; }
+    st.six = x; st.sixFor = r;
+    return x;
+  }
+  function sixRec(x) { return x ? (x.ok ? { file: x.name, bytes: x.bytes, n_ct: x.n_ct } : { error: String(x.why || '').slice(0, 200) }) : undefined; }
+  function sixLine(x) { return x ? (x.ok ? '\nS/I Excel 添付: ' + x.name : '\n' + C01.SIX.WARN) : ''; }
+  function sixHtml(esc) {
+    var x = sixNow();
+    if (!x) return '';
+    if (x.ok) return '<p class="t2" data-csix="ok">S/I Excel 添付: <span class="mono">' + esc(x.name) + '</span> · ' + Math.max(1, Math.round(x.bytes / 1024)) + ' KB（PDF と一緒に送ります）</p>';
+    return '<div class="c01-cbox c01-cy" data-csix="fail"><b>' + esc(C01.SIX.WARN) + '</b><span class="t2">（' + esc(x.why || '') + '）</span></div>';
+  }
   /* v0.3.76 (#380 ③): リンク送付の設定 'off' | 'admin_test' | 'on' */
   function shareCfg() { var v = C01.CUSTOMS && C01.CUSTOMS.shareLink; return v === 'on' || v === 'admin_test' ? v : 'off'; }
   function isAdmin() { return !!(api().S.me && api().S.me.admin); }
@@ -1004,7 +1035,7 @@ C01.customs = (function () {
     } else h += '<p class="t2">作成中…</p>';
     h += '</section>';
     // PDF
-    h += '<section class="c01-csec"><h4>添付 ' + (r && r.ok ? '<span class="mono">' + esc(r.file) + '</span> · ' + r.pages + ' ページ · ' + Math.round(r.bytes / 1024) + ' KB' : '') + '</h4>' +
+    h += '<section class="c01-csec"><h4>添付 ' + (r && r.ok ? '<span class="mono">' + esc(r.file) + '</span> · ' + r.pages + ' ページ · ' + Math.round(r.bytes / 1024) + ' KB' : '') + '</h4>' + (ready ? sixHtml(esc) : '') +
       (st.pdfUrl && !regen ? '<iframe class="c01-cpdf" title="PDF" src="' + st.pdfUrl + '"></iframe>' : regen ? '<div class="c01-cpdf c01-cpdf-wait">⟳ PDF を作り直し中…</div>' : '<p class="t2">—</p>') + '</section>';
     h += '</div>';
     if (st.sendErr) h = h.replace(/<\/div>$/, '') + '<p class="c01-warn2 c01-csenderr" data-csenderr>送信できませんでした: ' + esc(st.sendErr) + '</p></div>';
@@ -1117,7 +1148,8 @@ C01.customs = (function () {
     var r = st.d03, rc = recips(), route = st.route;
     return { replyToId: route === 's1_reply' ? st.mail.last.id : null, newMail: route !== 's1_reply', conv: null, subject: subject(forDraft),
       html: bodyHtml(st.body || '') + (route === 's1_shared' ? quoteHtml(st.shared.last) : ''), pdf_b64: r.pdf_b64, file: r.file,
-      to: rc.to.map(function (x) { return x.a; }), cc: rc.cc.map(function (x) { return x.a; }), forceTest: !forDraft && !!st.shareTest };
+      to: rc.to.map(function (x) { return x.a; }), cc: rc.cc.map(function (x) { return x.a; }), forceTest: !forDraft && !!st.shareTest,
+      extra_files: (function () { var x = sixNow(); return x && x.ok ? [{ name: x.name, b64: x.b64, type: C01.SIX.MIME }] : []; })() };
   }
   /* 本文 + リンク + (道 2 = ① の引用) */
   /* v0.3.79 (R12Y42 · #385 ①): リンクの段落は 署名 · 「✦ Powered by」 の下ではなく 本文の 「宜しくお願い致します。」 のすぐ次 (署名の前) ·
@@ -1154,12 +1186,12 @@ C01.customs = (function () {
     var prev = lastDraft(iv) || (st.draftDone ? { at: st.draftDone.at } : null);
     var msg = '送らずに Outlook の 下書き に保存します（' + (testMode(true) ? '試験モード: 宛先 = あなた 1 人' : '宛先 ' + recips().to.length + ' 件 · CC ' + recips().cc.length + ' 件') + '）。\n件名: ' + subject(true) +
       (useShare ? '\n写真・搬入票: ' + shareSumText(shareFiles(), days) + '（zip を SharePoint に置き 本文にリンク）' : '') +
-      (st.shareTest ? '\n下書きのみ · 送信は Outlook で（宛先は実際の値です）' : '') +
+      (st.shareTest ? '\n下書きのみ · 送信は Outlook で（宛先は実際の値です）' : '') + sixLine(sixNow()) +
       (rq.extra.length && !useShare ? '\n\nOutlook で ' + rq.extra.map(function (k) { return EXTRA_NAME[k] || k; }).join('・') + ' を添付してから送信してください。' : '') + '\nよろしいですか？';
     if (!window.confirm(msg)) return;
     if (prev && !window.confirm('この IV の下書きはもう作ってあります（' + String(prev.at).slice(0, 16).replace('T', ' ') + '）。もう一つ作りますか？（Outlook の 下書き に 2 つになります）')) return;
     st.busy = true; st.sendErr = ''; draw();
-    var ivNo = st.iv, r = st.d03, args = mailArgs(true), share = null, shareErr = '', cxl = {};
+    var ivNo = st.iv, r = st.d03, args = mailArgs(true), share = null, shareErr = '', cxl = {}, six = sixNow();
     args.draftOnly = true;
     if (fb) { shareErr = shareWhy(); shareErrRec('draft', 'precheck', shareErr); }
     (useShare ? withTimeout(prepareShare(cxl), shareTimeoutMs(), cxl).then(function (sh) { share = sh; args.html = htmlWithShare(sh); if (st) st.shareStep = '下書きを作っています'; }, function (e) {
@@ -1170,7 +1202,7 @@ C01.customs = (function () {
       var v = { test: res.test, route: st.route, subject: args.subject, to: res.to, cc: res.cc, to_n: res.to.length, cc_n: res.cc.length, draft_id: res.draft_id, web_link: res.web_link || '',
         internet_message_id: res.internet_message_id || '', file: r.file, pages: r.pages, pdf_sha256: r.sha256, extra: rq.extra, brokers: rq.brokers, req_unknown: rq.unknown,
         broker_dom: st.brokerDom || '', real_to_n: recips().to.length, real_cc_n: recips().cc.length, to_how: recips().how,
-        share: shareRec(share), share_error: shareErr ? shareErr.slice(0, 300) : undefined, share_test: st.shareTest ? true : undefined, broker_compass: bcRec() };
+        share: shareRec(share), share_error: shareErr ? shareErr.slice(0, 300) : undefined, share_test: st.shareTest ? true : undefined, broker_compass: bcRec(), si_excel: sixRec(six) };
       return a.writeAction(a.mkAction('customs_draft', { iv: ivNo, ct: null, field: null, source: null, value: v })).then(function () { return res; });
     }).then(function (res) {
       if (!st || st.iv !== ivNo) return;
@@ -1251,14 +1283,14 @@ C01.customs = (function () {
     var subj = subject();
     var RW = { s1_reply: '① に 全員に返信', s1_shared: '① と同じ宛先へ 新しいメール（① は ' + ((st.shared && (st.shared.staff_name || st.shared.staff)) || '') + ' のメール）', manual: '入力した宛先（確認済み）' };
     var msg = (test ? '【試験】 あなた (' + a.S.me.email + ') だけに送ります。' : '【実際に通関業者へ送ります】 ' + st.iv + ' の通関書類を 宛先 ' + rc.to.length + ' 件 · CC ' + rc.cc.length + ' 件 に送ります（あなたのメールから）。') +
-      '\n宛先の道: ' + RW[st.route] + '\n件名: ' + subj + '\n添付: ' + r.file + '（' + r.pages + ' ページ）' +
+      '\n宛先の道: ' + RW[st.route] + '\n件名: ' + subj + '\n添付: ' + r.file + '（' + r.pages + ' ページ）' + sixLine(sixNow()) +
       (useShare ? '\n写真・搬入票: ' + shareSumText(shareFiles(), days) + '（zip を SharePoint に置き 本文にリンク）' : '') + '\nよろしいですか？';
     if (!window.confirm(msg)) return;
     if (again && !window.confirm('この IV はすでに送付済みです。本当にもう一度送りますか？')) return;
     st.busy = true; st.sendErr = ''; draw();
     var ivNo = st.iv;
     var route = st.route;
-    var args = mailArgs(), share = null, rq = reqNow(), cxl = {};
+    var args = mailArgs(), share = null, rq = reqNow(), cxl = {}, six = sixNow();
     if (fb) shareErrRec('send', 'precheck', shareWhy());
     /* v0.3.78 (R12Y40 · #384): リンクを作れない = 送らずに止まる → 黄色 「写真・搬入票のリンクを作れませんでした。Outlook で添付してください」 + 「追加書類は別に送ります」 (0.3.76 と同じ) */
     var LINK_FAIL = {};
@@ -1279,7 +1311,7 @@ C01.customs = (function () {
           s1_conv: route === 's1_shared' && st.shared.ambiguous && st.convI >= 0 ? st.shared.convs[st.convI].conv : undefined, s1_staff: route === 's1_shared' ? st.shared.staff : undefined,
           prop_src: route === 'manual' ? 'manual' : undefined, s1_how: (st.mail && st.mail.how) || (st.shared && st.sharedAll && st.sharedAll.how) || undefined, broker_compass: bcRec(),
           extra: rq.on ? rq.extra : undefined, extra_ack: rq.extra.length && !share ? !!st.extraAck : undefined,
-          share_error: fb ? String(shareWhy()).slice(0, 300) : undefined, share: shareRec(share) } }));
+          share_error: fb ? String(shareWhy()).slice(0, 300) : undefined, share: shareRec(share), si_excel: sixRec(six) } }));
     }).then(function () {
       if (!test && C01.clearance) C01.clearance.sent(ivNo, new Date().toISOString());   /* v0.3.83 (R12Y55 · #401): 通関依頼済 の記録 (影 = 試験用コピー + 一覧) · 失敗しても送付は終わっている */
       a.toast((test ? '試験送信しました（あなた宛て）' : '送信しました') + ' — ' + ivNo, 'ok');

@@ -509,6 +509,9 @@ C01.sources = (function () {
     if (test) { to = [me]; cc = []; if (!/^\[test\] /.test(m.subject || '')) return Promise.reject(new Error('試験モードの件名ではありません — 送信しません')); }
     if (!me || !to.length) return Promise.reject(new Error('宛先がありません — 送信しません'));
     if (!/^[A-Z]{1,4}\d{4}-\d{1,3}_IV_PL_SI\.pdf$/.test(m.file) || m.subject.indexOf('通関書類送付_' + m.file.split('_')[0] + '】') < 0) return Promise.reject(new Error('件名の IV と添付の IV が違います — 送信しません'));
+    /* v0.3.95 (R12Y84U12 · #445): PDF のほかの添付 = S/I Excel ({IV}_SI.xlsx) だけ · 同じ IV · 3MB 以下 · 0 か 1 つ */
+    var xf = (m.extra_files || []).slice();
+    if (xf.length > 1 || xf.some(function (f) { return !f || f.name !== m.file.split('_')[0] + '_SI.xlsx' || !f.b64 || f.b64.length > 4000000; })) return Promise.reject(new Error('S/I Excel の添付が違います — 送信しません'));
     var rcp = function (xs) { return xs.map(function (a) { return { emailAddress: { address: a } }; }); };
     var J = function (method, path, body) {
       return self._fetch(GRAPH + path, { method: method, headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body) }).then(function (r) {
@@ -549,6 +552,11 @@ C01.sources = (function () {
         return next();
       });
     }).then(function () {
+      /* v0.3.95: S/I Excel (小さい · 1 回で) */
+      return xf.reduce(function (p, f) {
+        return p.then(function () { return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments', { '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: f.b64 }); });
+      }, Promise.resolve());
+    }).then(function () {
       return Promise.all([J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '?$select=subject,toRecipients,ccRecipients,bccRecipients,internetMessageId,conversationId'),
         J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments?$select=name,size,isInline,contentType')]);
     }).then(function (r) {
@@ -560,10 +568,14 @@ C01.sources = (function () {
       }
       /* v0.3.66 (R12Y3 · #366 ③): 全員に返信 の下書きには 元のメール本文の画像 (署名ロゴ · 貼り付け画像) が isInline=true の添付で付く (Graph の通常の動き) →
          本文の表示用なのでそのまま残す (消すと引用本文の画像が壊れる)。確かめるのは 「isInline=false の添付 = ちょうど 1 つ · 名前 = 送る PDF」 */
+      /* v0.3.95 (R12Y84U12): 「isInline=false の添付 = 私たちが作ったファイルの一覧 (PDF + S/I Excel) と同じ」 */
       var files = at.filter(function (x) { return x.isInline !== true; });
-      if (files.length !== 1 || files[0].name !== m.file) {
-        var other = files.filter(function (x) { return x.name !== m.file; }).map(function (x) { return x.name; });
-        throw new Error('添付ファイルが ' + m.file + ' 1 つではありません（' + (files.some(function (x) { return x.name === m.file; }) ? '' : m.file + ' がありません' + (other.length ? ' · ' : '')) +
+      var want = [m.file].concat(xf.map(function (f) { return f.name; }));
+      var names = files.map(function (x) { return x.name; });
+      if (names.length !== want.length || want.some(function (n) { return names.indexOf(n) < 0; })) {
+        var other = names.filter(function (n) { return want.indexOf(n) < 0; });
+        var miss = want.filter(function (n) { return names.indexOf(n) < 0; });
+        throw new Error('添付ファイルが ' + want.join(' + ') + ' ではありません（' + (miss.length ? miss.join(' / ') + ' がありません' + (other.length ? ' · ' : '') : '') +
           (other.length ? 'ほかの添付: ' + other.join(' / ') : '') + '）— 送信しません（下書きは 下書き フォルダに残っています）');
       }
       if (m.conv && d.conversationId && d.conversationId !== m.conv) throw new Error('① の会話ではありません — 送信しません');
