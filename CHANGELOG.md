@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.94 (2026-12-01) — R12Y84U4 (#425): 業者・IV未定 · 未分類FAX カードに 「検査書類（COTECNA）」
+
+- 検査会社の検査書類 · 検査写真が 業者・IV未定 になった時、IV を選んで (同じ送信元の最近の IV (エンジン insp_iv_recent) → 候補の IV · 直接入力) 「検査書類（COTECNA）」 → _actions insp_doc。エンジンが その IV の COTECNA フォルダ (書類 = _書類 · 写真 = _BALING) に入れる。値 · 行 · 判定は変わらない · 同じ内容が もうある時は 入れない。
+- 完了 から 「元に戻す」 (undo · 入れたファイルだけ 外す)。エンジン meta.insp_doc (act_insp_doc) が無い = 出さない (RULES.inspDoc)。
+- 試験 tests/test_inspdoc_r12y84u4.py (15)。
+
 ## 0.3.93 (2026-11-30) — R12Y81U1 (#423): 「値の確認」 (残りの項目) の 「確認して次へ」 が 残りの項目を送らなかった
 
 - 原因: 値の確認 カード (エンジン fields_left = 人の値が無い 理由の項目) の確認が CT だけ confirm_value を送っていた (keepPlan → ctq)。CT は もう人の値があるので エンジンで superseded 「先に反映された処理」 → シール · 正味 · 風袋 · ベール数 が 永久に 空き → 行は 再確認 のまま。

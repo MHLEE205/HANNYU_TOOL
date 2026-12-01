@@ -3324,7 +3324,7 @@ window.C01 = window.C01 || {};
       html += ACT_MARK + '<div class="c01-form-b">';
       if (st.done) html += '<p class="' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? 'c01-lost' : 'c01-okmsg') + '">' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? '他の人が先に確認しました' :
         (st.act === 'not_hannyuhyo' || st.act === 'not_ours' ? '「搬入票ではない」にしました' : st.act === 'merge_same' ? '同じコンテナとして合わせました（次の判定で反映）' :
-          st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
+          st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'insp_doc' ? '検査書類（COTECNA）に入れました（次の出力で反映 · 10 分ほど）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
           st.act === 'input_keep' ? '入力値のままにしました（次の判定で反映）' : st.act === 'input_slot_take' ? 'COMPASS の枠を正としました（次の判定で反映）' : st.act === 'input_diff_take' ? '新しい値で Compass 再入力にしました — Compass入力 の画面で入力してください' : '完了しました')) + (st.by ? '（' + esc(st.by) + '）' : '') + '</p>';
       html += '<p class="c01-qnote k-' + KC.key + '">' + esc(noteOf(q, vItems.length)) + '</p>';
       if (q.container_id) { var ocx = rowByCid(q.container_id); if (ocx && ocx.r) html += otherCandNote(ocx.r); }    /* v0.3.27 (R8C Part F ③) */
@@ -3374,12 +3374,13 @@ window.C01 = window.C01 || {};
       } else if (faxLinkOn(q)) {
         /* v0.3.28 (R8D Part A · 決定 #227): 未分類 FAX = 「IVに連結」 と同じ (BKG / IV → 枠 · 印刷 BKG の候補が上 · FAX の CT と同じ枠に印) */
         html += '<div class="c01-hold">' + (q.fax_read && (q.fax_read.ct || []).length ? '<div><span class="k">FAX の CT</span> <span class="mono">' + esc(q.fax_read.ct.join(' / ')) + '</span></div>' : '') +
-          (!st.done ? linkIvForm(q) : '') + '</div>';
+          (!st.done ? linkIvForm(q) : '') + (inspDocOn(q) && !st.done ? inspDocForm(q) : '') + '</div>';
       } else if (q.kind === '未分類FAX') {
         var ivc = q.candidates || [];
         html += '<fieldset class="c01-choices"><legend>どのインボイスに連結しますか</legend>' + ivc.map(function (c, i) {
           return '<button class="c01-choice' + (S.qchoice[q.queue_id] === i ? ' on' : '') + '" data-choice="' + i + '"><span class="mono">' + esc(c) + '</span></button>';
-        }).join('') + '<label class="c01-direct">IV 番号を入力して指定<input id="q-iv" placeholder="IV 番号" value="' + esc((S.qvals[q.queue_id] || {}).iv || '') + '"></label></fieldset>';
+        }).join('') + '<label class="c01-direct">IV 番号を入力して指定<input id="q-iv" placeholder="IV 番号" value="' + esc((S.qvals[q.queue_id] || {}).iv || '') + '"></label></fieldset>' +
+          (inspDocOn(q) && !st.done ? inspDocForm(q) : '');
       } else if (q.kind === SAME && q.same) {
         var sf = q.same.fax, sp = q.same.photo;
         var dif = function (a, b) { return String(a == null ? '' : a) !== String(b == null ? '' : b); };
@@ -3414,7 +3415,7 @@ window.C01 = window.C01 || {};
           holdMailInfo(q) +
           (linkIvOn() && !st.done ? linkIvForm(q) :
             linkIvOn() ? '' : '<p class="c01-note2">IV への連結はエンジン側の次の版で入ります。今は 原本を確認して、搬入票でなければ「搬入票ではない」、あとで見るなら「スキップ」。</p>') +
-          (regSenderOn() && !st.done ? regSenderForm(q) : '') + '</div>';
+          (regSenderOn() && !st.done ? regSenderForm(q) : '') + (inspDocOn(q) && !st.done ? inspDocForm(q) : '') + '</div>';
       }
       if (askOn() && q.kind !== '写真のCT') html += askLink(q);           /* v0.3.25 (R7Z Part A · #210) · v0.3.36 (R9F · #267): 一番下 = 同じドロアーを開くリンク (入力欄は ドロアーの 1 つだけ) */
       html += '</div>';
@@ -3423,7 +3424,7 @@ window.C01 = window.C01 || {};
       var ready = readyOf(q);
       /* v0.3.27 (R8C Part F · #226): 「搬入票ではない」 = 書類ファイルのある全てのカード (値の確認 · 写真不足 なども) */
       var canNot = !st.done && (q.kind === '未分類FAX' || (curF && curF.sha16) || (q.files || []).some(function (x) { return x.sha16; }));
-      var canUndo = st.done && !st.mineLost && (st.act === 'not_hannyuhyo' || st.act === 'not_ours' || st.act === 'merge_same' || st.act === 'not_same' || st.act === 'ours_doc' || st.act === 'link_iv' || st.act === 'other_ct' || st.act === 'register_sender' || st.act === 'review_keep'
+      var canUndo = st.done && !st.mineLost && (st.act === 'not_hannyuhyo' || st.act === 'not_ours' || st.act === 'merge_same' || st.act === 'not_same' || st.act === 'ours_doc' || st.act === 'link_iv' || st.act === 'other_ct' || st.act === 'register_sender' || st.act === 'review_keep' || st.act === 'insp_doc'
         || (inputUndoOn() && (st.act === 'input_keep' || st.act === 'input_slot_take' || st.act === 'input_diff_take'))) && st.aid;   /* v0.3.56 (R10Z Part 3): 入力後の差異 の 3 つも 元に戻す */
       if (q.kind === FOREIGN || q.kind === REVIEW || q.kind === IDIFF) canNot = false;     /* v0.3.47: 確認済の見直し の書類は もう 「搬入票ではない」 */              /* v0.3.20: 他社搬入票候補 = 「他社の書類」 · 「当社の書類」 の 2 つだけ */
       var krow = q.container_id && iv ? iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0] : null;
@@ -3441,6 +3442,7 @@ window.C01 = window.C01 || {};
         (q.kind === SAME && !st.done ? '<button id="q-notsame" class="c01-btn-ghost2" title="この 2 行は別のコンテナです（候補を出さなくなります · 元に戻せます）">別のコンテナ</button>' : '') +
         (canNot ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
         (canNot ? nhQuickHtml() : '') +
+        (inspDocOn(q) && !st.done ? '<button id="q-inspdoc" class="c01-btn-ghost2" title="検査会社の検査書類 · 検査写真です — 選んだ IV の COTECNA フォルダに入れます（値 · 行は変わりません · 元に戻せます）">検査書類（COTECNA）</button>' : '') +   /* v0.3.94 (R12Y84U4 · #425) */
         (canMp ? '<button id="q-mergepick" class="c01-btn-ghost2" title="同じコンテナの別の行（再送 · 読み違い）と 1 行にまとめます（記録 · 元に戻せます）">他の行とまとめる</button>' : '') +
         (canOther ? '<button id="q-otherct" class="c01-btn-ghost2 danger" title="他の会社のコンテナです — この CT の写真と書類だけ この IV から外します（ファイルは消しません · 元に戻せます）">他社のコンテナ</button>' : '') +
         (canUndo ? '<button id="q-undo" class="c01-btn-ghost2">元に戻す</button>' : '') +
@@ -3524,6 +3526,10 @@ window.C01 = window.C01 || {};
     };
     var ud = $('q-undo');
     if (ud) ud.onclick = function () { undoAction(q); };
+    if ($('q-inspdoc')) $('q-inspdoc').onclick = function () { inspDocAction(q); };          /* v0.3.94 (R12Y84U4 · #425) */
+    root.querySelectorAll('[data-inspiv]').forEach(function (el) { el.onclick = function () { S.inspIv[q.queue_id] = el.getAttribute('data-inspiv'); delete S.qmsg[q.queue_id]; render(); }; });
+    var qii = $('q-inspiv');
+    if (qii) qii.oninput = function () { S.inspIv[q.queue_id] = qii.value; delete S.qmsg[q.queue_id]; };
     var qo = $('q-ours');
     if (qo) qo.onclick = function () { foreignAction(q, 'ours_doc'); };
     var qk = $('q-keep');
@@ -3835,6 +3841,42 @@ window.C01 = window.C01 || {};
   }
   /* ── v0.3.23 (R7W Part D · 決定 #206): 業者・IV 未定 = 「IVに連結」 — 担当者が BKG / IV を入れ (候補 · 前に連結した IV が上) → そのブッキングの枠を選ぶ (必須)
      安全: 無い BKG / IV = 選べない · 書類の業者 ≠ 枠の業者 = 確認窓 · もう行がある枠 = 確認窓 · 元に戻す · 人が選んだ枠 = エンジンが固定 (s2_human_link_iv) ── */
+  /* ── v0.3.94 (R12Y84U4 · #425 · エンジン act_insp_doc → meta.insp_doc): 「検査書類（COTECNA）」 — 業者・IV未定 · 未分類FAX カードのファイルを
+     選んだ IV の COTECNA フォルダ (書類 = _COTECNA/_書類 · 写真 = _COTECNA/_BALING/{メール}) に入れる。判定 · 値 · 行は変わらない (エンジンの出力だけ) ·
+     同じ内容が その IV の COTECNA に もうある時は 入れない (エンジン) · 元に戻す = 入れたファイルだけ 外す。IV の候補 = 同じ送信元が最近送った IV (エンジン insp_iv_recent) → 候補の IV ── */
+  function inspDocOn(q) { return !!(C01.RULES || {}).inspDoc && !!(S.meta && S.meta.insp_doc) && !!q && (q.kind === HOLD || q.kind === '未分類FAX'); }
+  function inspIvCands(q) {
+    var out = [];
+    (q.insp_iv_recent || []).concat(q.candidates || []).forEach(function (x) { if (x && out.indexOf(x) < 0) out.push(x); });
+    return out;
+  }
+  function inspDocForm(q) {
+    S.inspIv = S.inspIv || {};
+    var cs = inspIvCands(q), v = S.inspIv[q.queue_id] || '', nr = (q.insp_iv_recent || []).length;
+    return '<details class="c01-inspdoc" id="q-inspbox"' + (v ? ' open' : '') + '><summary>検査書類（COTECNA）として入れる IV</summary>' +
+      (cs.length ? '<div class="c01-choices">' + cs.map(function (x, i) {
+        return '<button class="c01-choice' + (v === x ? ' on' : '') + '" data-inspiv="' + esc(x) + '"><span class="mono">' + esc(x) + '</span><span class="s">' + (i < nr ? '同じ送信元の最近の IV' : '候補の IV') + '</span></button>';
+      }).join('') + '</div>' : '') +
+      '<label class="c01-direct">IV 番号を入力<input id="q-inspiv" placeholder="IV 番号" value="' + esc(v) + '"></label>' +
+      '<p class="c01-note2">IV を選んで 下の 「検査書類（COTECNA）」。その IV の COTECNA フォルダ（書類 = _書類 · 写真 = _BALING）に入れます。値 · 行 · 判定は変わりません。同じ内容が もうある時は 入れません。元に戻せます。</p></details>';
+  }
+  function inspDocAction(q) {
+    S.inspIv = S.inspIv || {};
+    if (!S.me) { S.qmsg[q.queue_id] = '担当者を選んでください（右上）'; render(); return; }
+    var t = String(S.inspIv[q.queue_id] || '').trim().toUpperCase().replace(/\s/g, '');
+    if (!t) { S.qmsg[q.queue_id] = '検査書類を入れる IV を選んでください（「検査書類（COTECNA）として入れる IV」）'; render(); var bx = $('q-inspbox'); if (bx) bx.open = true; return; }
+    var hit = ivByAny(t), cand = inspIvCands(q).filter(function (x) { return String(x).toUpperCase() === t; })[0];
+    var ivNo = hit ? hit.iv_no : cand;
+    if (!ivNo) { S.qmsg[q.queue_id] = 'その IV が見つかりません — 実況表の IV か 候補から選んでください'; render(); return; }
+    var hs = [];
+    (q.files || []).forEach(function (f) { if (f.sha16 && hs.indexOf(f.sha16) < 0) hs.push(f.sha16); });
+    if (!hs.length) { S.qmsg[q.queue_id] = 'ファイルがまだありません（ファイル準備中）'; render(); return; }
+    if (!window.confirm('この ' + hs.length + ' ファイルを ' + ivNo + ' の 検査書類（COTECNA）に入れますか？\n（値 · 行は変わりません · 完了 から 元に戻せます）')) return;
+    var pick = (q.insp_iv_recent || []).indexOf(ivNo) >= 0 ? 'recent' : (q.candidates || []).indexOf(ivNo) >= 0 ? 'candidate' : 'input';
+    var a = mkAction('insp_doc', { iv: ivNo, ct: null, field: null, source: null, queue_id: q.queue_id,
+      value: { sha16: hs, names: (q.files || []).map(function (f) { return f.name; }).filter(Boolean), pick: pick } });
+    writeAction(a).then(function () { S.qsel = nextQueueId(q); render(); toast('検査書類（COTECNA）に入れました（次の出力で反映 · 完了 から 元に戻せます）', 'success'); });
+  }
   function linkIvOn() { return !!(C01.RULES || {}).linkIv; }
   function inputUndoOn() { return !!(C01.RULES || {}).inputUndo; }   /* v0.3.56 (R10Z Part 3): エンジン actions_input_undo */
   function ivByAny(t) {

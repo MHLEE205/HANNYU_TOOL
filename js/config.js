@@ -7,8 +7,8 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.93',
-  date: '2026-11-27',
+  version: '0.3.94',
+  date: '2026-12-01',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
 
@@ -45,7 +45,10 @@ C01.RULES = {
   mergeRows: true,
   /* ⑬ v0.3.56 (R10Z Part 3): 「入力後の差異」 の 「入力値のまま」 · 「COMPASSの配置を正とする」 · 「新しい値でCompass再入力」 を 完了 から 「元に戻す」 (押す前の状態へ) —
         エンジン actions_input_undo が on の時だけ true (off のエンジンは 元に戻す を受け付けない) */
-  inputUndo: true
+  inputUndo: true,
+  /* ⑭ v0.3.94 (R12Y84U4 · #425): 業者・IV未定 · 未分類FAX カード = 「検査書類（COTECNA）」 (IV を選ぶ → その IV の COTECNA フォルダに入れる · 値 · 行は変わらない · 元に戻す) —
+        エンジン act_insp_doc (meta.insp_doc) が on の時だけ出る */
+  inspDoc: true
 };
 
 /* データの読み先: 'graph' (R7A — Microsoft 365 ログイン → SharePoint ドキュメント / PHOTO_V2 · v0.3.29 まで HANNYU_TOOL) / 'local' (127.0.0.1 サーバー or フォルダ選択 · プレビュー) */
