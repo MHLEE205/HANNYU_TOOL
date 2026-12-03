@@ -195,7 +195,7 @@ def main():
             page.route("https://orgde512c6f.crm7.dynamics.com/**", dvx)
             page.goto(f"http://127.0.0.1:{port}/")
             page.wait_for_selector("#ln-splash", timeout=20000)
-            ok("탭 제목 v0.3.79", page.title() == "LEENAI C-01 搬入票 v0.3.96", page.title())
+            ok("탭 제목 v0.3.79", page.title() == "LEENAI C-01 搬入票 v0.3.97", page.title())
             ok("설정: shareLink = on (v0.3.78 · #384) · shareDays 7 · zipStore 있음", page.evaluate("C01.CUSTOMS.shareLink === 'on' && C01.CUSTOMS.shareDays === 7 && typeof C01.zipStore === 'function'"))
             page.evaluate("C01.CUSTOMS.shareLink = 'admin_test'")     # 아래 R1~R11 = 0.3.76 의 관리자 시험 길 그대로 (on 은 tests/test_customs_r12y40.py)
             page.evaluate("C01.CUSTOMS.sendTest = true")
@@ -348,6 +348,18 @@ def main():
             ok("R13 손 사진 = 「手動写真あり（5枚）」 (受信中 줄)", "手動写真あり（5枚）" in rt, rt[:300])
             page.evaluate("(iv) => { const A = C01.app._api(), x = A.ivById(iv); (x.rows || []).forEach(function (r) { r.has_photos = true; }); A.render(); }", IV)
             ok("R13 사진이 모두 옴 = 写真 後送 待ち 0 · 送付済（手動） 그대로", page.locator(f'tbody[data-iv="{IV}"] [data-cphotolater]').count() == 0 and page.locator(f'tbody[data-iv="{IV}"] [data-csent-manual]').count() == 1)
+            # R14 (v0.3.97 R12Y91): 리나이 기록 손 사진 (엔진 iv.customs_sent_manual.manual_photo · 장 수 없음) 도 같은 표시 · 둘 다 = ▲ 장 수 하나만 · (가)~(라) 4가지
+            R14 = {"ga": {"manual": 3}, "na": {"relay": True}, "da": {"manual": 3, "relay": True}, "ra": {}}
+            r14 = {}
+            for k_, v_ in R14.items():
+                page.evaluate("([iv, o]) => { const A = C01.app._api(), x = A.ivById(iv); if (o.relay) x.customs_sent_manual = {manual_photo: {at: '2026-12-03T09:00:00', by: 'tst', src: 'relay'}}; else delete x.customs_sent_manual; (x.rows || []).forEach(function (r, i) { delete r.manual_photo; if (i === 0) { r._st0 = r._st0 || r.status; r.status = '受信中'; r.has_photos = false; if (o.manual) r.manual_photo = o.manual; } }); A.render(); }", [IV, v_])
+                t_ = " ".join(page.locator(f'tbody[data-iv="{IV}"] .c01-row').all_inner_texts())
+                r14[k_] = {"n": t_.count("手動写真あり"), "cnt": "手動写真あり（3枚）" in t_, "csent": page.locator(f'tbody[data-iv="{IV}"] [data-csent-manual]').count(), "later": page.locator(f'tbody[data-iv="{IV}"] [data-cphotolater]').count()}
+            ok("R14 (가) ▲ 만 = 「手動写真あり（3枚）」 1", r14["ga"]["n"] == 1 and r14["ga"]["cnt"], r14["ga"])
+            ok("R14 (나) 리나이 기록만 = 「手動写真あり」 1 (장 수 없음) · 送付済（手動） 0 · 写真 後送 0", r14["na"]["n"] == 1 and not r14["na"]["cnt"] and r14["na"]["csent"] == 0 and r14["na"]["later"] == 0, r14["na"])
+            ok("R14 (다) 둘 다 = 하나만 · ▲ 장 수 우선", r14["da"]["n"] == 1 and r14["da"]["cnt"], r14["da"])
+            ok("R14 (라) 없음 = 표시 0", r14["ra"]["n"] == 0, r14["ra"])
+            print("R14 " + json.dumps(r14, ensure_ascii=False))
             page.evaluate("(iv) => { const A = C01.app._api(), x = A.ivById(iv); delete x.customs_sent_manual; (x.rows || []).forEach(function (r) { delete r.manual_photo; r.has_photos = true; if (r._st0) { r.status = r._st0; delete r._st0; } }); A.render(); }", IV)
             # R9 링크 (관리자 시험)
             page.evaluate("C01.app._api().S.me.admin = true")
