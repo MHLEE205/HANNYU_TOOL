@@ -854,6 +854,8 @@ window.C01 = window.C01 || {};
         var cand = x.st === '受信中' && r.cand ? r.cand : null;
         if (cand) wait = '受信中・候補あり' + (cand.level === 'bkg' ? '（BKG）' : '') + ' · ' + wait;
         if (upd && x.st === '受信中') wait += ' · ' + upd;
+        /* v0.3.96 (R12Y89 · #449): ▲ 書類作成中 に職員が入れた写真 (エンジン写真 0 の CT · エンジン rows[].manual_photo · 表示だけ) */
+        if (r.manual_photo && !r.has_photos) { var mph = '手動写真あり（' + r.manual_photo + '枚）'; if (x.st === '受信中') wait = wait ? wait + ' · ' + mph : mph; else short = short ? short + ' · ' + mph : mph; }
         var candTitle = cand ? (cand.level === 'ct' ? '同じ CT' : '同じ BKG') + 'の' + (r.has_docs === false ? '搬入票' : '写真') + 'らしいファイルが受信済みメールにあります（' +
           (cand.where || []).join(' / ') + (cand.recv && cand.recv.length ? ' · ' + cand.recv.join(' / ') : '') + '）— 未着ではない可能性 · 催促の対象外' : '';
         var candQid = cand && cand.qid && (cand.files || []).length ? cand.qid : null;    /* v0.3.31 (R8V #254): 候補ファイルがある時だけ押せる */

@@ -2,6 +2,13 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.96 (2026-12-03) — R12Y89 (#449): TOOL の外で送った 通関書類 · 写真 後送 待ち · 手動写真あり
+
+- 実況表 IV 見出し: エンジン iv.customs_sent_manual (職員が Outlook で手で送った 「通関書類送付-IV」 · [通関書類の送付INV NO.IV] · AI 活用 への連絡) = 「✓ 通関書類 送付済（手動 · 名前 M/D）」 (TOOL の記録がある IV にはエンジンが出さない)。
+- メールに 「写真は入手次第」 · 写真のない CT がある · CY CUT 前 = 「写真 後送 待ち」 (小さい印)。許可待ち の 送付済 判定にも入れる。
+- 行: エンジン rows[].manual_photo (▲ 書類作成中 の PHOTO に職員が入れた写真 · エンジン写真 0) = 「手動写真あり（n枚）」 (受信中 = 待ちの欄 · ほか = 理由の欄 · 表示だけ)。
+- 試験 tests/test_customs_r12y37.py R13 (3)。
+
 ## 0.3.95 (2026-12-01) — R12Y84U12 (#444 · #445 · #446): 通関書類送付 — LOTOS 東京 に S/I Excel も添付
 
 - js/si_excel.js (si_excel v1.0 · 원조토르 시안 v0.1 genso444-si-excel 85009b9 を合わせた): D-03 S/I PDF (renderSI) と同じ値 · 同じ規則の 1 シート Excel ({IV}_SI.xlsx)。

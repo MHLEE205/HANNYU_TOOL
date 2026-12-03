@@ -153,7 +153,7 @@ def main():
             page.route("https://orgde512c6f.crm7.dynamics.com/**", dvx)
             page.goto(f"http://127.0.0.1:{port}/")
             page.wait_for_selector("#ln-splash", timeout=20000)
-            ok("탭 제목 v0.3.95", page.title() == "LEENAI C-01 搬入票 v0.3.95", page.title())
+            ok("탭 제목 v0.3.95", page.title() == "LEENAI C-01 搬入票 v0.3.96", page.title())
             ok("설정: siExcel = on · C01.SIX = si_excel v1.0 · index.html 에 si_excel.js", page.evaluate("C01.CUSTOMS.siExcel === 'on' && !!C01.SIX && C01.SIX.version === 'si_excel v1.0'"))
             page.evaluate("C01.CUSTOMS.sendTest = true")
             page.evaluate(TGR.STUB, staff)

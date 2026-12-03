@@ -54,6 +54,15 @@ C01.customs = (function () {
   function prevText(p) {
     return '前の IV (' + p.iv + ') で ' + api().md(String(p.at).slice(0, 10)) + ' 送付済 · IV 番号が変わりました · 再送が必要か確認';
   }
+  /* v0.3.96 (R12Y89 · #449): TOOL の外で職員が送った 通関書類 (エンジン iv.customs_sent_manual · 「通関書類送付-IV」 · [通関書類の送付INV NO.IV] の自社メール ·
+     リナイの記録) — TOOL の記録がある IV にはエンジンが出さない (TOOL 優先) */
+  function manualSent(iv) { var m = iv && iv.customs_sent_manual; return m && m.at ? m : null; }
+  function laterMark(g, m) {
+    var a = api(), iv = g.iv, cut = iv.cy_cut ? String(iv.cy_cut).slice(0, 10) : '';
+    var noPhoto = (iv.rows || []).some(function (r) { return !r.has_photos; });
+    if (!m.photo_later || !noPhoto || (cut && cut < a.todayJst())) return '';
+    return ' <small class="c01-cphotolater" data-cphotolater title="' + a.esc('通関業者へ 「写真は入手次第」 と送っています — CY CUT (' + cut + ') までに 写真 を送ってください') + '">写真 後送 待ち</small>';
+  }
   function lastDraft(iv) { return records(iv, 'customs_draft').filter(function (x) { return !x.value.test; })[0] || null; }
   function lastLive(iv) { return records(iv).filter(function (x) { return !x.value.test; })[0] || null; }
   function lastTest(iv) { return records(iv).filter(function (x) { return x.value.test; })[0] || null; }
@@ -73,7 +82,7 @@ C01.customs = (function () {
     var p = iv.permit || null, nh = (p && p.need_human) || [];
     if (p && p.kind) return { st: 'ok', p: p, check: nh.length > 0 };
     var cut = iv.cy_cut ? String(iv.cy_cut).slice(0, 10) : '', today = api().todayJst();
-    var sent = !!(lastLive(iv) || mailSeen(iv)[0]), late = !!cut && cut === today && api().nowHm() >= noneHour();
+    var sent = !!(lastLive(iv) || mailSeen(iv)[0] || manualSent(iv)), late = !!cut && cut === today && api().nowHm() >= noneHour();
     if (nh.length) return { st: 'check', p: p, late: late && sent };
     if (cut && cut < today) return { st: 'none', p: p };
     if (!sent) return null;
@@ -263,6 +272,8 @@ C01.customs = (function () {
     if (l) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" title="' + esc('通関書類 送付済 ' + String(l.at).slice(0, 16).replace('T', ' ') + ' · ' + a.staffName(l.by) + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(l.at).slice(0, 10))) + ' · ' + esc(a.staffName(l.by)) + '</button>';
     var ms = mailSeen(iv)[0];            /* v0.3.76: TOOL の記録が無くても 職員のメール (下書き → Outlook で送った · 手で送った) を見たら 送付済 */
     if (ms) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" data-csent-mail="1" title="' + esc('通関書類送付 のメール ' + String(ms.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(ms.from) || ms.from) + '（エンジンが受信したメール）— 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(ms.at).slice(0, 10))) + ' · ' + esc(a.staffName(ms.from) || ms.from) + '</button>';
+    var mm = manualSent(iv);
+    if (mm) return '<button class="c01-done c01-csent c01-cmanual" data-csend="' + esc(iv.iv_no) + '" data-csent-manual="1" title="' + esc('TOOL の外で送った 通関書類 ' + String(mm.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(mm.by) || mm.by || '') + (mm.src === 'relay' ? '（AI 活用 への連絡）' : '（エンジンが受信したメール）') + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済（手動 · ' + esc(a.staffName(mm.by) || '') + ' ' + esc(a.md(String(mm.at).slice(0, 10))) + '）</button>' + laterMark(g, mm);
     var dr = lastDraft(iv);
     var dmark = dr ? ' <small class="c01-cdraftmark" data-cdraftmark title="' + esc('下書きを保存 ' + String(dr.at).slice(0, 16).replace('T', ' ') + ' · ' + a.staffName(dr.by) + ' — Outlook で送ると 送付済 になります') + '">下書き作成済 ' + esc(a.md(String(dr.at).slice(0, 10))) + ' · ' + esc(a.staffName(dr.by)) + '</small>' : '';
     var miss = lacks(g);
