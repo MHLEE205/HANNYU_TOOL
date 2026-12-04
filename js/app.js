@@ -3362,7 +3362,7 @@ window.C01 = window.C01 || {};
         (st.act === 'not_hannyuhyo' || st.act === 'not_ours' ? '「搬入票ではない」にしました' : st.act === 'merge_same' ? '同じコンテナとして合わせました（次の判定で反映）' :
           st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'insp_doc' ? '検査書類（COTECNA）に入れました（次の出力で反映 · 10 分ほど）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
           st.act === 'input_keep' ? '入力値のままにしました（次の判定で反映）' : st.act === 'input_slot_take' ? 'COMPASS の枠を正としました（次の判定で反映）' : st.act === 'input_diff_take' ? '新しい値で Compass 再入力にしました — Compass入力 の画面で入力してください' : '完了しました')) + (st.by ? '（' + esc(st.by) + '）' : '') + '</p>';
-      html += '<p class="c01-qnote k-' + KC.key + '">' + esc(isRc ? 'COMPASS で枠が作り直されました。値は 新しい枠と同じです — 表を見て、まとめて COMPASS の枠を正としてください。' : noteOf(q, vItems.length)) + '</p>';   /* v0.3.98 (R12Y98) */
+      html += '<p class="c01-qnote k-' + KC.key + '">' + esc(isRc ? 'COMPASS で枠が作り直されました。値は 新しい枠と同じです — 表を見て、まとめて COMPASS の枠を正としてください。' : noteOf(q, vItems.length, vItems)) + '</p>';   /* v0.3.98 (R12Y98) */
       if (q.container_id) { var ocx = rowByCid(q.container_id); if (ocx && ocx.r) html += otherCandNote(ocx.r); }    /* v0.3.27 (R8C Part F ③) */
       var msg = S.qmsg[q.queue_id];
       if (msg) html += '<p class="c01-err" id="q-err">' + esc(msg) + '</p>';
@@ -3658,8 +3658,15 @@ window.C01 = window.C01 || {};
     if (q.kind === HOLD) return linkIvOn() && linkReady(q);
     return false;
   }
-  function noteOf(q, nv) {
-    if (VALUE_KINDS[q.kind] && nv > 1) return 'このコンテナの ' + nv + ' 項目をまとめて確認します。原本を見て、正しい値を選ぶか入力してください。';
+  /* v0.3.100 (R12Y107): エンジンが 値の違い 項目に付けた原因 (cause_label · 今は T/W の 写真の板読み疑い だけ) — 無い時 = null (画面の文はこれまでどおり) */
+  function causeOf(items) {
+    var y = (items || []).filter(function (z) { return z && z.kind === '値の違い' && z.cause_label; })[0];
+    return y ? y.cause_label + ' — 写真の重量プレートの読み取りが怪しいため、搬入票の ' + (FIELD_LABEL[y.field] || y.field) + ' を確認してください。' : null;
+  }
+  function noteOf(q, nv, items) {
+    var cz = VALUE_KINDS[q.kind] ? causeOf(items && items.length ? items : [q]) : null;
+    if (VALUE_KINDS[q.kind] && nv > 1) return 'このコンテナの ' + nv + ' 項目をまとめて確認します。原本を見て、正しい値を選ぶか入力してください。' + (cz ? ' ' + cz : '');
+    if (q.kind === '値の違い' && cz) return cz;
     if (q.kind === '値の違い') return FIELD_LABEL[q.field] + ' が出典によって違います。原本を見て、正しい方を選ぶか入力してください。';
     if (q.kind === '手入力') return FIELD_LABEL[q.field] + ' が読めませんでした。原本を見て入力してください。';
     if (q.kind === '写真のCT') return '写真から CT 番号が読めませんでした。写真を見て、どのコンテナか選んでください。';
