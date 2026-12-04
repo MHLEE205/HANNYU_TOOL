@@ -684,7 +684,11 @@ window.C01 = window.C01 || {};
     if (!fs.length || !ov.excl) return false;
     return fs.every(function (f) { return ov.excl[f.sha16] && ov.excl[f.sha16].queue_id !== q.queue_id; });
   }
+  /* v0.3.98 (R12Y98 · エンジン v0.5.218 input_diff_recreate_group): COMPASS で枠が作り直された IV の 「入力後の差異」 = 1 枚 (queue recreate_group.key) ·
+     まとめて押して 保存できなかった行 (S.rcSplit) は 1 本ずつのカードに戻す · エンジンの設定が off なら recreate_group が無い = 今と同じ */
+  function rcKey(q) { return q.kind === IDIFF && q.recreate_group && q.recreate_group.key && !(S.rcSplit || {})[q.queue_id] ? q.recreate_group.key : null; }
   function cardKey(q) {
+    if (rcKey(q)) return 'r:' + rcKey(q);
     if (q.kind === FOREIGN) return 'q:' + q.queue_id;
     if (q.container_id) return 'c:' + q.container_id;
     if (q.kind === '未分類FAX' || q.kind === HOLD) return 'q:' + q.queue_id;
@@ -3206,9 +3210,9 @@ window.C01 = window.C01 || {};
         return '<button class="c01-item' + (on ? ' on' : '') + (cd.done ? ' done' : '') + '" data-q="' + esc(x.queue_id) + '" data-card="' + esc(cd.key) + '">' +
           '<span class="r1">' + cd.kinds.map(function (k) { return '<span class="k" style="color:' + KIND[k].color + '">' + esc(kindLabel(k)) + '</span>'; }).join('<span class="t2"> · </span>') +
           '<span class="c01-flex"></span><span class="cy">CY ' + esc(md(x.cy_cut) || '—') + '</span></span>' +
-          '<span class="mono t">' + esc(x.kind === '写真のCT' ? 'CT 不明の写真 ' + (x.files || []).length + '枚' : (x.kind === '未分類FAX' || x.kind === HOLD) ? ((x.files || [])[0] || {}).name || 'FAX' : (x.ct || '（CT 不明）')) + '</span>' +
+          '<span class="mono t">' + esc(rcCard(cd) ? rcTitle(cd) : x.kind === '写真のCT' ? 'CT 不明の写真 ' + (x.files || []).length + '枚' : (x.kind === '未分類FAX' || x.kind === HOLD) ? ((x.files || [])[0] || {}).name || 'FAX' : (x.ct || '（CT 不明）')) + '</span>' +
           '<span class="s">' + esc((x.iv_no ? x.iv_no + ' · ' : (x.kind === HOLD && (x.candidates || []).length ? '候補 ' + x.candidates.join(' / ') + ' · ' : '')) + flds.join('・') + (x.issuer ? ' · ' + x.issuer : '') +
-            ((x.kind === '未分類FAX' || x.kind === HOLD) && x.received_at ? '受信 ' + md(String(x.received_at).slice(0, 10)) : '') + (cd.items.length > 1 ? ' · ' + cd.items.length + '項目' : '')) + '</span>' +
+            ((x.kind === '未分類FAX' || x.kind === HOLD) && x.received_at ? '受信 ' + md(String(x.received_at).slice(0, 10)) : '') + (cd.items.length > 1 && !rcCard(cd) ? ' · ' + cd.items.length + '項目' : '')) + '</span>' +
           (cd.done ? '<span class="d">' + (last.mineLost ? '他の人が先に確認しました' : (last.act === 'not_hannyuhyo' || last.act === 'not_ours' ? '搬入票ではない' : last.act === 'other_ct' ? '他社のコンテナ' : '完了') + (last.by ? ' · ' + esc(last.by) : '')) + '</span>' : '') + '</button>';
       }).join('') + (vis.length ? '' : '<p class="c01-empty">' + (S.qkind === 'done' ? '完了した作業はまだありません' : '作業はありません') + '</p>')) + '</div></aside>';
     /* 原本 */
@@ -3310,13 +3314,15 @@ window.C01 = window.C01 || {};
       vItems = VALUE_KINDS[q.kind] ? card.items.filter(function (y) { return VALUE_KINDS[y.kind]; }) : [];
       var vOpen = vItems.filter(function (y) { return !queueState(y, ov).done; });
       if (VALUE_KINDS[q.kind]) st = vOpen.length ? { done: false } : queueState(vItems[0], ov);
+      var isRc = rcCard(card), rcOpen = isRc ? card.items.filter(function (y) { return !queueState(y, ov).done; }) : [];   /* v0.3.98 (R12Y98) */
+      if (isRc) st = rcOpen.length ? { done: false } : queueState(card.items[0], ov);
       html += '<div class="c01-form-h"><span class="k" style="color:' + KC.color + '">' + esc(VALUE_KINDS[q.kind] ? card.kinds.filter(function (k) { return VALUE_KINDS[k]; }).map(kindLabel).join('・') : kindLabel(q.kind)) + '</span>' + manQ(MANQ_KIND[q.kind] || '2-3', kindLabel(q.kind)) + '<span class="mono big">' +
-        esc(q.kind === '写真のCT' ? 'CT 不明の写真 ' + (q.files || []).length + '枚' : (q.kind === '未分類FAX' || q.kind === HOLD) ? ((q.files || [])[0] || {}).name || '' : (q.ct || '（CT 不明）')) + '</span>' +
+        esc(rcCard(card) ? rcTitle(card) : q.kind === '写真のCT' ? 'CT 不明の写真 ' + (q.files || []).length + '枚' : (q.kind === '未分類FAX' || q.kind === HOLD) ? ((q.files || [])[0] || {}).name || '' : (q.ct || '（CT 不明）')) + '</span>' +
         (qAiDiff(q, iv) ? '<span class="c01-ibadge" data-info="AI_GROUP_DIFF" title="' + esc(INFO_TEXT.AI_GROUP_DIFF) + '">AI 区分が異なる</span>' : '') +
         '<span class="t2">' + esc(q.kind === '未分類FAX' ? '送信元 ' + (q.issuer || '不明') + (q.received_at ? ' · 受信 ' + md(String(q.received_at).slice(0, 10)) : '') :
           q.kind === HOLD ? (q.packer_guess ? '業者候補 ' + q.packer_guess + ' · ' : '') + (q.received_at ? '受信 ' + md(String(q.received_at).slice(0, 10)) : '') :
             (q.iv_no || '') + ' · ' + (iv ? qPackerPlant(q, iv) : '') + ' · CY ' + (md(q.cy_cut) || '—')) + '</span></div>';
-      if (secs.length > 1) {
+      if (secs.length > 1 && !isRc) {
         html += '<div class="c01-csecs" role="tablist" aria-label="このカードの項目">' + secs.map(function (sc) {
           var y = sc.value ? null : sc.q;
           var on = sc.value ? !!VALUE_KINDS[q.kind] : y.queue_id === q.queue_id;
@@ -3330,7 +3336,7 @@ window.C01 = window.C01 || {};
         (st.act === 'not_hannyuhyo' || st.act === 'not_ours' ? '「搬入票ではない」にしました' : st.act === 'merge_same' ? '同じコンテナとして合わせました（次の判定で反映）' :
           st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'insp_doc' ? '検査書類（COTECNA）に入れました（次の出力で反映 · 10 分ほど）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
           st.act === 'input_keep' ? '入力値のままにしました（次の判定で反映）' : st.act === 'input_slot_take' ? 'COMPASS の枠を正としました（次の判定で反映）' : st.act === 'input_diff_take' ? '新しい値で Compass 再入力にしました — Compass入力 の画面で入力してください' : '完了しました')) + (st.by ? '（' + esc(st.by) + '）' : '') + '</p>';
-      html += '<p class="c01-qnote k-' + KC.key + '">' + esc(noteOf(q, vItems.length)) + '</p>';
+      html += '<p class="c01-qnote k-' + KC.key + '">' + esc(isRc ? 'COMPASS で枠が作り直されました。値は 新しい枠と同じです — 表を見て、まとめて COMPASS の枠を正としてください。' : noteOf(q, vItems.length)) + '</p>';   /* v0.3.98 (R12Y98) */
       if (q.container_id) { var ocx = rowByCid(q.container_id); if (ocx && ocx.r) html += otherCandNote(ocx.r); }    /* v0.3.27 (R8C Part F ③) */
       var msg = S.qmsg[q.queue_id];
       if (msg) html += '<p class="c01-err" id="q-err">' + esc(msg) + '</p>';
@@ -3403,7 +3409,7 @@ window.C01 = window.C01 || {};
       } else if (q.kind === IDIFF) {
         /* v0.3.52 (R10W · #307): 入力後の差異 = 入力値 · 新しい値 を並べる (違う所だけ赤) · 原本の書類 · 写真 */
         var idrow = q.container_id && iv ? iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0] : null;
-        html += idiffHtml(q, iv, idrow);
+        html += isRc ? rcHtml(card, iv, ov) : idiffHtml(q, iv, idrow);
       } else if (q.kind === REVIEW) {
         /* v0.3.47 (R9Y Part 0-2): 確認済の見直し = 値を選ぶカードではない — 「このまま（確認済）」 · 「他社のコンテナ」 · 値の 「✎ 修正」 (元に戻せる) */
         var rvrow = q.container_id && iv ? iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0] : null;
@@ -3431,17 +3437,18 @@ window.C01 = window.C01 || {};
       var canUndo = st.done && !st.mineLost && (st.act === 'not_hannyuhyo' || st.act === 'not_ours' || st.act === 'merge_same' || st.act === 'not_same' || st.act === 'ours_doc' || st.act === 'link_iv' || st.act === 'other_ct' || st.act === 'register_sender' || st.act === 'review_keep' || st.act === 'insp_doc'
         || (inputUndoOn() && (st.act === 'input_keep' || st.act === 'input_slot_take' || st.act === 'input_diff_take'))) && st.aid;   /* v0.3.56 (R10Z Part 3): 入力後の差異 の 3 つも 元に戻す */
       if (q.kind === FOREIGN || q.kind === REVIEW || q.kind === IDIFF) canNot = false;     /* v0.3.47: 確認済の見直し の書類は もう 「搬入票ではない」 */              /* v0.3.20: 他社搬入票候補 = 「他社の書類」 · 「当社の書類」 の 2 つだけ */
+      if (isRc) canUndo = false;                                  /* v0.3.98 (R12Y98): 元に戻す = 表の 1 本ずつ */
       var krow = q.container_id && iv ? iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0] : null;
       var canOther = otherCtOn() && !st.done && krow && q.kind !== SAME && q.kind !== IDIFF;
       var canMp = !st.done && krow && q.kind !== SAME && q.kind !== IDIFF && mergePickEligible(iv, krow);   /* v0.3.80 (R12Y51 · #399) */    /* v0.3.27 (R8C Part F): 他社のコンテナ = 行のある全てのカード */
       var canKeep = !st.done && krow && q.kind !== VCHK && q.kind !== FOREIGN && q.kind !== SAME && q.kind !== REVIEW && q.kind !== IDIFF && statusOf(krow, iv, ov).st === '再確認' && !keepPlan(iv, krow, ov).block.length;   /* v0.3.24 (R7X Part A ①) */
       var acts = '<div class="c01-form-a"><button id="q-submit" class="c01-btn-big' + (ready || st.done ? ' ready' : '') + '"' + (ready || st.done ? '' : ' disabled') + '>' +
-        (st.done ? '完了しました — 次へ' : q.kind === SAME ? '同じコンテナとして合わせる' : q.kind === FOREIGN ? '他社の書類' : q.kind === REVIEW ? 'このまま（確認済）' : q.kind === IDIFF ? '入力値のまま' : ready ? '確認して次へ' : submitLabel(q)) + '</button>' +
+        (st.done ? '完了しました — 次へ' : q.kind === SAME ? '同じコンテナとして合わせる' : q.kind === FOREIGN ? '他社の書類' : q.kind === REVIEW ? 'このまま（確認済）' : q.kind === IDIFF ? (isRc ? 'まとめて COMPASS の配置を正とする（' + rcOpen.length + ' 本）' : '入力値のまま') : ready ? '確認して次へ' : submitLabel(q)) + '</button>' +
         '<div class="row"><button id="q-skip" class="c01-btn-ghost2">スキップ（あとで）</button>' +
         (q.kind === FOREIGN && !st.done ? '<button id="q-ours" class="c01-btn-ghost2" title="当社の書類です（値をもう一度使います · 元に戻せます）">当社の書類</button>' : '') +
-        (q.kind === IDIFF && !st.done && idiffSlotOnly(q) ? '<button id="q-idslot" class="c01-btn-ghost2" title="COMPASS で今入っている枠を正しいとして この行の枠を変えます（値は そのまま）">COMPASSの配置を正とする</button>' : '') +   /* v0.3.53 (R10X · #309) */
-        (q.kind === IDIFF && !st.done && idiffCompassOnly(q) ? '<button id="q-idcedit" class="c01-btn-ghost2" title="COMPASS の画面で直した値を正しいとして この行の値を変えます（手入力 · 元に戻せます）">COMPASSの値を正とする</button>' : '') +   /* v0.3.69 (R12Y9 · #370) */
-        (q.kind === IDIFF && !st.done && !idiffSlotOnly(q) && !idiffCompassOnly(q) ? '<button id="q-idtake" class="c01-btn-ghost2" title="この行の固定を外して 新しい値で Compass に入れ直します（Compass入力 の画面が開きます）">新しい値でCompass再入力</button>' : '') +
+        (q.kind === IDIFF && !isRc && !st.done && idiffSlotOnly(q) ? '<button id="q-idslot" class="c01-btn-ghost2" title="COMPASS で今入っている枠を正しいとして この行の枠を変えます（値は そのまま）">COMPASSの配置を正とする</button>' : '') +   /* v0.3.53 (R10X · #309) */
+        (q.kind === IDIFF && !isRc && !st.done && idiffCompassOnly(q) ? '<button id="q-idcedit" class="c01-btn-ghost2" title="COMPASS の画面で直した値を正しいとして この行の値を変えます（手入力 · 元に戻せます）">COMPASSの値を正とする</button>' : '') +   /* v0.3.69 (R12Y9 · #370) */
+        (q.kind === IDIFF && !isRc && !st.done && !idiffSlotOnly(q) && !idiffCompassOnly(q) ? '<button id="q-idtake" class="c01-btn-ghost2" title="この行の固定を外して 新しい値で Compass に入れ直します（Compass入力 の画面が開きます）">新しい値でCompass再入力</button>' : '') +
         (q.kind === IDIFF && st.done && st.act === 'input_diff_take' && q.iv_no ? '<button id="q-idcompass" class="c01-btn-ghost2">Compass入力 を開く</button>' : '') +
         (q.kind === SAME && !st.done ? '<button id="q-notsame" class="c01-btn-ghost2" title="この 2 行は別のコンテナです（候補を出さなくなります · 元に戻せます）">別のコンテナ</button>' : '') +
         (canNot ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
@@ -3530,6 +3537,9 @@ window.C01 = window.C01 || {};
     };
     var ud = $('q-undo');
     if (ud) ud.onclick = function () { undoAction(q); };
+    root.querySelectorAll('[data-rcundo]').forEach(function (el) {         /* v0.3.98 (R12Y98): 枠の作り直し = 1 本ずつ 元に戻す */
+      el.onclick = function (ev) { ev.preventDefault(); var y = qItems().filter(function (x) { return x.queue_id === el.getAttribute('data-rcundo'); })[0]; if (y) undoAction(y); };
+    });
     if ($('q-inspdoc')) $('q-inspdoc').onclick = function () { inspDocAction(q); };          /* v0.3.94 (R12Y84U4 · #425) */
     root.querySelectorAll('[data-inspiv]').forEach(function (el) { el.onclick = function () { S.inspIv[q.queue_id] = el.getAttribute('data-inspiv'); delete S.qmsg[q.queue_id]; render(); }; });
     var qii = $('q-inspiv');
@@ -3557,7 +3567,10 @@ window.C01 = window.C01 || {};
     });
     var sph = $('same-ph');
     if (sph && q.same) sph.onclick = function (ev) { var ivx = ivById(q.iv_no); if (ivx) openPhotos(ev, rowKey(ivx, q.same.photo), 0); };
-    $('q-submit').onclick = function () { if (queueState(q, overlay()).done && !(VALUE_KINDS[q.kind] && openValueItems(q).length)) { S.qsel = nextQueueId(q); render(); } else submitQueue(q); };
+    $('q-submit').onclick = function () {
+      var rcd = cardOf(S.cards, q.queue_id);                                 /* v0.3.98 (R12Y98): 枠の作り直し = まとめて */
+      if (rcCard(rcd)) { if (rcd.open.length) rcBulk(rcd); else { S.qsel = nextQueueId(q); render(); } return; }
+      if (queueState(q, overlay()).done && !(VALUE_KINDS[q.kind] && openValueItems(q).length)) { S.qsel = nextQueueId(q); render(); } else submitQueue(q); };
     if (askOn()) askBind(q);
     if ($('q-ask')) $('q-ask').onclick = function () { askToggle(!S.askDr); };
     if ($('ask-link')) $('ask-link').onclick = function () { askToggle(true); };
@@ -3699,6 +3712,55 @@ window.C01 = window.C01 || {};
     var d = q.input_diff || {}, ks = Object.keys(d);
     return ks.length > 0 && ks.every(function (k) { return (d[k] || {}).why === 'compass_slot'; });
   }
+  /* v0.3.98 (R12Y98 · エンジン v0.5.218): 「枠の作り直し（n 本）」 — 1 枚 · 行ごとに 入力値 / 新しい枠 の 6 項目 · ボタン 1 つ + 確認 1 回 → 今と同じ input_slot_take を 1 本ずつ順に
+     (旧 TOOL の 一括送信 と同じ形) · 保存できなかった行は 1 本ずつのカードに戻る · 元に戻す = 1 本ずつ */
+  function rcCard(cd) { return !!(cd && cd.key && cd.key.indexOf('r:') === 0); }
+  function rcTitle(cd) { return '枠の作り直し（' + cd.items.length + ' 本）'; }
+  var RC_FIELDS = [['ct', 'CT番号'], ['seal', 'シール番号'], ['n_w', '正味重量'], ['g_w', '総重量'], ['t_w', '風袋重量'], ['bales', 'ベール数']];
+  function rcSame(f, a, b) {
+    var e = function (x) { return x == null || String(x).trim() === ''; };
+    if (e(a) && e(b)) return true;
+    if (f === 'ct' || f === 'seal') return String(a == null ? '' : a).toUpperCase().replace(/[^A-Z0-9]/g, '') === String(b == null ? '' : b).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var na = parseFloat(String(a).replace(/,/g, '')), nb = parseFloat(String(b).replace(/,/g, ''));
+    return !isNaN(na) && !isNaN(nb) ? Math.abs(na - nb) < 1e-6 : String(a) === String(b);
+  }
+  function rcHtml(cd, iv, ov) {
+    var show = function (v) { return v == null || v === '' ? '（空）' : String(v); };
+    var h = '<div class="c01-hold c01-idiff c01-rc" id="q-rc"><div><span class="k">理由</span> ' +
+      esc('COMPASS で枠が作り直されています（入力した枠は COMPASS にもうありません）。CT · シール · 重量 · ベール数 は 新しい枠と同じです。') + '</div>';
+    cd.items.forEach(function (y) {
+      var s = (y.input_diff || {}).slot || {}, st = queueState(y, ov);
+      h += '<details class="c01-rcrow" data-rcq="' + esc(y.queue_id) + '"><summary><span class="mono">' + esc(y.ct || '（CT 不明）') + '</span> <span class="t2">→ ' + esc(idiffSlotText(iv, s.new)) + '</span>' +
+        (st.done ? ' <span class="c01-rcdone">✓ ' + esc(st.by || '') + '</span>' : '') +
+        (st.done && inputUndoOn() && st.aid && !st.mineLost ? ' <button class="c01-btn-ghost2" data-rcundo="' + esc(y.queue_id) + '">元に戻す</button>' : '') + '</summary>' +
+        '<table class="c01-same c01-idtab"><thead><tr><th></th><th>入力値</th><th>新しい枠</th></tr></thead><tbody>' +
+        RC_FIELDS.map(function (fl) {
+          var a = (s.input_vals || {})[fl[0]], b = (s.new_vals || {})[fl[0]];
+          return '<tr' + (rcSame(fl[0], a, b) ? '' : ' class="d"') + '><th>' + esc(fl[1]) + '</th><td class="mono">' + esc(show(a)) + '</td><td class="mono">' + esc(show(b)) + '</td></tr>';
+        }).join('') + '</tbody></table></details>';
+    });
+    return h + '<p class="c01-note2">' + esc('「まとめて COMPASS の配置を正とする」 = 全部の行の枠を COMPASS の新しい枠にします（値は そのまま · 1 本ずつ 元に戻せます）。保存できなかった行は 1 本ずつのカードに戻ります。') + '</p></div>';
+  }
+  function rcBulk(cd) {
+    var q0 = cd.items[0];
+    if (!S.me) { S.qmsg[q0.queue_id] = '担当者を選んでください（右上）'; render(); return; }
+    var ov = overlay(), open = cd.items.filter(function (y) { return !queueState(y, ov).done; });
+    if (!open.length) return;
+    if (!window.confirm('COMPASS で枠が作り直されています。' + open.length + ' 本 すべて、COMPASS で今入っている枠を正しいとして 行の枠を変えます（値は そのまま · 1 本ずつ 元に戻せます）。よろしいですか？')) return;
+    S.rcSplit = S.rcSplit || {};
+    var okN = 0, fail = [], chain = Promise.resolve();
+    open.forEach(function (y) {
+      chain = chain.then(function () {
+        return writeAction(mkAction('input_slot_take', { iv: y.iv_no || null, ct: y.ct || null, field: null, value: null, source: null, queue_id: y.queue_id }))
+          .then(function () { okN++; }, function () { fail.push(y.queue_id); S.rcSplit[y.queue_id] = 1; });
+      });
+    });
+    chain.then(function () {
+      S.qsel = fail.length ? fail[0] : nextQueueId(q0); S.zoom = 100; S.rot = 0; S.rotKey = null; render();
+      toast(fail.length ? 'COMPASS の枠を正としました ' + okN + ' 本 · 保存できなかった ' + fail.length + ' 本は 1 本ずつのカードに戻しました' : 'COMPASS の枠を正としました（' + okN + ' 本 · 次の判定で反映）', fail.length ? 'error' : 'success');
+    });
+  }
+  C01.rcCard = rcCard;
   function idiffAction(q, act) {   /* v0.3.52 (R10W · #307): input_keep / input_diff_take · v0.3.53 (R10X · #309): input_slot_take (値 null · field null · queue_id) */
     if (!S.me) { S.qmsg[q.queue_id] = '担当者を選んでください（右上）'; render(); return; }
     if (act === 'input_diff_take' && !window.confirm('この行の 「入力済」 の固定を外して、新しい値で Compass に入れ直します（Compass入力 の画面が開きます）。よろしいですか？')) return;
