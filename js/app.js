@@ -1200,10 +1200,12 @@ window.C01 = window.C01 || {};
     /* v0.2.1 (D-11 (가) 準備 · C01.COMPASS.follow_same_cond_slot · 既定オフ) */
     SLOT_FOLLOWED: '同じ CT がある同一条件の枠で比較', CT_DUP_OTHER_COND: '同じ CT が条件の違う枠にある', CT_DUP_MULTI: '同じ CT が 2 つ以上の枠にある',
     OTHER_CT_IN_SLOT: '枠に別の CT が入っている',
-    TYPE_CHOOSE: 'タイプを選んでください（45GP / 45R / 42GP）' };   /* v0.3.65 (R12Y · #361) */
+    TYPE_CHOOSE: 'タイプを選んでください（45GP / 45R / 42GP）',   /* v0.3.65 (R12Y · #361) */
+    CT_FORMAT: 'CT 番号の形が違う（英字4 + 数字7）' };   /* v0.3.99 (R12Y104 · #451) */
   var SKIP_LABEL = { NO_CT_ID: '枠 (ct_id) なし — 入力しない', NOT_FOUND: 'COMPASS の枠が見つからない', NOT_OK: '対象外（自動OK・確認済 以外）', NUM_INVALID: '数字にできない値がある',
     CT_DUP_OTHER_COND: '同じ CT が条件の違う枠にある — 入力しない', CT_DUP_MULTI: '同じ CT が 2 つ以上の枠にある — 入力しない',
-    OTHER_CT_IN_SLOT: '枠に別の CT が入っている — 上書きしない' };
+    OTHER_CT_IN_SLOT: '枠に別の CT が入っている — 上書きしない',
+    CT_FORMAT: 'CT 番号の形が違う（英字4 + 数字7）— この行は入力しない' };   /* v0.3.99 (R12Y104): COMPASS 画面の 「保存」 と同じ検査 */
   /* v0.3.65 (R12Y · #361): COMPASS の 「形態」 = crcf9_form (BALES) · 「タイプ」 = crcf9_type (45GP 等) — 前は タイプ を 「形態」 と表示していた */
   var CF_LABEL = { ct: 'CT', seal: 'シール', n_w: '正味', g_w: '総重量(=正味)', t_w: '風袋', bales: 'ベール', type: 'タイプ', form: '形態' };
   function compassCols() { return C01.compass.FIELDS.map(function (f) { return f[0]; }).concat((C01.COMPASS || {}).form_bales ? ['form'] : []); }
@@ -1322,6 +1324,11 @@ window.C01 = window.C01 || {};
   }
   /* v0.3.50 (R10Q · #176): compass_done 記録の trial — C01.COMPASS.trialUntil (JST) まで true · その後 false */
   function compassTrial() { return C01.compass.trialAt(C01.COMPASS, Date.now()); }
+  /* v0.3.99 (R12Y104 · #451): 想定重量 (ブッキング詳細) も実績に — C01.COMPASS.net_sync: true = 全員 · 'admin' = 管理者だけ (管理者の 1 IV 実入力試験まで) · false = しない */
+  function compassNetOn() {
+    var v = (C01.COMPASS || {}).net_sync;
+    return v === true || (v === 'admin' && isAdmin());
+  }
   function compassWriter() {
     return new C01.compass.Writer({ baseUrl: dvBase(), enabled: true, fetchFn: function (url, opt) { return dvFetch(url, opt); } });
   }
@@ -1400,14 +1407,16 @@ window.C01 = window.C01 || {};
         html += '<td>' + r.warnings.map(function (w) { return '<span class="c01-wchip" data-warn="' + w + '">' + esc(WARN_LABEL[w] || w) + '</span>'; }).join('') +
           '<span class="c01-cres" data-cres="' + esc(r.ct_id || '') + '"></span></td></tr>';
       });
-      html += '</tbody></table><details class="c01-patch"><summary>PATCH 本文' + (live ? '' : '（送りません）') + '</summary><pre id="compass-patch">' +
+      html += '</tbody></table>' + (live && compassNetOn() ? '<p class="c01-netline t2" id="compass-net">想定重量 (ブッキング詳細) も実績に更新します（入力した行の明細 · N/W 合計 ÷ 1000）</p>' : '') +
+        '<details class="c01-patch"><summary>PATCH 本文' + (live ? '' : '（送りません）') + '</summary><pre id="compass-patch">' +
         esc(JSON.stringify(res.patches, null, 1)) + '</pre></details>';
       var recs = live ? compassRecords(iv) : [];
       var last = recs[0];
       if (recs.length) {
         html += '<div class="c01-chist" id="compass-hist"><b>入力の記録</b>' + recs.slice(0, 5).map(function (x) {
           return '<div>' + esc(String(x.at || '').slice(5, 16).replace('T', ' ')) + ' · ' + esc(staffName(x.by)) + ' · ' + (x.value.verify_only ? (x.value.undo_of ? '一致の確認を取り消した' : 'COMPASS と一致を確認 ' + ((x.value.checked || []).length) + '行') : (x.value.undo_of ? '元に戻した ' : '入力 ') +
-            ((x.value.cells || []).length) + '行') + (x.value.failed && x.value.failed.length ? ' · 失敗 ' + x.value.failed.length + '行' : '') + '</div>';
+            ((x.value.cells || []).length) + '行') + (x.value.failed && x.value.failed.length ? ' · 失敗 ' + x.value.failed.length + '行' : '') +
+            ((x.value.booking_detail || []).length ? ' · ' + esc(C01.compass.netText(x.value.booking_detail)) : '') + '</div>';   /* v0.3.99 (R12Y104) */
         }).join('') + '</div>';
       }
       html += '</div><div class="c01-mf">';
@@ -1469,7 +1478,9 @@ window.C01 = window.C01 || {};
     if (!m || m.kind !== 'compass' || !m.live || m.busy) return;
     var pick = m.res.patches.filter(function (p) { return m.pick[p.ct_id]; });
     if (!pick.length) return;
-    if (!window.confirm('COMPASS に ' + pick.length + ' 行を入力します（' + ((S.me && S.me.name) || '') + '）。よろしいですか？')) return;
+    var netOn = compassNetOn();
+    if (!window.confirm('COMPASS に ' + pick.length + ' 行を入力します（' + ((S.me && S.me.name) || '') + '）。' +
+      (netOn ? '\n想定重量 (ブッキング詳細) も実績に更新します（N/W 合計 ÷ 1000 · COMPASS 画面の 「保存」 と同じ）。' : '') + 'よろしいですか？')) return;
     m.busy = true;
     $('compass-send').disabled = true;
     var w = compassWriter(), results = [], chain = Promise.resolve();
@@ -1490,12 +1501,18 @@ window.C01 = window.C01 || {};
       a.value.failed = bad;
       a.value.trial = compassTrial();               /* v0.3.50 (R10Q · #176): trialUntil (JST) から false */
       var ivx = ivById(ivNo);
+      /* v0.3.99 (R12Y104 · #451): 想定重量 — 失敗しても コンテナの入力は成功のまま (記録 booking_detail · 黄色の 1 行) */
+      var nt = netOn && ok.length ? w.syncNet(results).catch(function (e) { return [{ id: null, result: 'ERROR', before: null, after: null, skip_reason: 'ERROR', error: e.message }]; })
+        .then(function (recs) { a.value.booking_detail = recs; }) : Promise.resolve();
       var ft = (C01.COMPASS || {}).form_bales && ivx && ok.length ? compassLive(ivx).then(function (sn) { a.value.formtype_blank = C01.compass.formTypeBlank(sn.cells); }, function () { a.value.formtype_blank = null; })
         : Promise.resolve();                         /* v0.3.65 (#361): 入力の後 形態 · タイプ が空欄の枠 (通関書類送付 の条件) */
-      return ft.then(function () { return ok.length ? writeAction(a) : null; }).then(function () {
+      return nt.then(function () { return ft; }).then(function () { return ok.length ? writeAction(a) : null; }).then(function () {
         m.busy = false;
-        toast('COMPASS 入力: 成功 ' + ok.length + '行' + (bad.length ? ' · 失敗 ' + bad.length + '行（赤の行）' : ''), bad.length ? 'warn' : 'success');
-        if (!bad.length) { closeModal(); render(); }
+        var ntx = C01.compass.netText(a.value.booking_detail || []);
+        var nwarn = (a.value.booking_detail || []).some(function (r) { return r.result !== 'OK' && r.result !== 'SAME'; });
+        if (ntx && $('compass-net')) { $('compass-net').textContent = ntx; $('compass-net').className = 'c01-netline ' + (nwarn ? 'c01-warnline' : 't2'); }
+        toast('COMPASS 入力: 成功 ' + ok.length + '行' + (bad.length ? ' · 失敗 ' + bad.length + '行（赤の行）' : '') + (ntx ? ' · ' + ntx : ''), bad.length || nwarn ? 'warn' : 'success');
+        if (!bad.length && !nwarn) { closeModal(); render(); } else if (!bad.length && $('compass-send')) $('compass-send').disabled = true;   /* 想定重量 だけ黄色 = 窓を残して読ませる (入力は済み · もう一度押さない) */
       });
     }).catch(function (e) { m.busy = false; toast('COMPASS 入力: ' + e.message, 'error'); });
   }
@@ -1532,7 +1549,9 @@ window.C01 = window.C01 || {};
       return;
     }
     var cells = last.value.cells || [];
-    if (!window.confirm('この IV の最後の入力 (' + cells.length + '行 · ' + staffName(last.by) + ') を 前の値 に戻します。よろしいですか？')) return;
+    var netRecs = (last.value.booking_detail || []).filter(function (r) { return r && r.id && r.result === 'OK'; });   /* v0.3.99 (R12Y104): 入れた 想定重量 */
+    if (!window.confirm('この IV の最後の入力 (' + cells.length + '行 · ' + staffName(last.by) + ') を 前の値 に戻します。' +
+      (netRecs.length ? '\n想定重量 (ブッキング詳細) も前の値に戻します（' + netRecs.length + ' 件）。' : '') + 'よろしいですか？')) return;
     m.busy = true;
     var w = compassWriter(), done = [], bad = [], chain = Promise.resolve();
     var names = {};
@@ -1566,13 +1585,20 @@ window.C01 = window.C01 || {};
         }).catch(function (e) { bad.push({ ct_id: c.ct_id, result: 'ERROR', error: e.message }); });
       });
     });
+    var netBack = null;
     chain.then(function () {
+      /* v0.3.99 (R12Y104): コンテナを戻した後 想定重量 も before へ (今 = 入れた値 の時だけ) */
+      return netRecs.length ? w.restoreNet(netRecs).then(function (x) { netBack = x; }, function (e) { netBack = [{ id: null, result: 'ERROR', before: null, after: null, skip_reason: 'ERROR', error: e.message }]; }) : null;
+    }).then(function () {
       var a = C01.compass.compassDoneAction(actionId(), ivNo, S.me.email, jstNow(), done);
       a.value.undo_of = last.action_id;
       a.value.failed = bad;
+      if (netBack) a.value.booking_detail = netBack;
+      var nbad = (netBack || []).filter(function (r) { return r.result !== 'OK'; }).length;
       return (done.length ? writeAction(a) : Promise.resolve()).then(function () {   /* 戻せた行が 0 = 記録しない (エンジン schema: cells 1 行以上) */
         m.busy = false;
-        toast('元に戻しました: ' + done.length + '行' + (bad.length ? ' · 戻せなかった ' + bad.length + '行' : ''), bad.length ? 'warn' : 'success');
+        toast('元に戻しました: ' + done.length + '行' + (bad.length ? ' · 戻せなかった ' + bad.length + '行' : '') +
+          (netBack ? ' · 想定重量 ' + (netBack.length - nbad) + ' 件戻した' + (nbad ? ' · 戻せなかった ' + nbad + ' 件' : '') : ''), bad.length || nbad ? 'warn' : 'success');
         closeModal(); render();
       });
     }).catch(function (e) { m.busy = false; toast('元に戻す: ' + e.message, 'error'); });

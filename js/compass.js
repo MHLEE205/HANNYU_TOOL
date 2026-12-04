@@ -16,7 +16,7 @@
     ['t_w', 'crcf9_t_w', true], ['bales', 'crcf9_quantity', true], ['type', 'crcf9_type', false]];
   var OK_STATUSES = ['自動OK', '確認済'];
   var WARN_CODES = ['PACKER_DIFF', 'ITEM_DIFF', 'OFFICE_DIFF', 'EXISTING_DIFF', 'CT_DUP', 'TYPE_42_22', 'NUM_INVALID',
-    'SLOT_FOLLOWED', 'CT_DUP_OTHER_COND', 'CT_DUP_MULTI', 'OTHER_CT_IN_SLOT', 'TYPE_CHOOSE'];   /* TYPE_CHOOSE = v0.3.65 type_mode (オンの時だけ) */   /* 後ろ 4 つ = v0.2.1 follow_same_cond_slot (オンの時だけ) */
+    'SLOT_FOLLOWED', 'CT_DUP_OTHER_COND', 'CT_DUP_MULTI', 'OTHER_CT_IN_SLOT', 'TYPE_CHOOSE', 'CT_FORMAT'];   /* CT_FORMAT = v0.3.99 opts.ct_format (オンの時だけ) */   /* TYPE_CHOOSE = v0.3.65 type_mode (オンの時だけ) */   /* 後ろ 4 つ = v0.2.1 follow_same_cond_slot (オンの時だけ) */
   var FOLLOW_OPT = 'follow_same_cond_slot';
   var STATES = ['SAME', 'FILL', 'DIFF', 'KEEP'];
   /* v0.3.24 (R7X Part D · #214 · 형님 実入力試験 OK 後): opts.plan_fill = COMPASS の CT が空の枠の 数値 (ブッキング予定値 例 23,000) は 「予定値 → 入力」 (PLAN · 警告なし · before は記録) ·
@@ -83,6 +83,10 @@
     return out.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
   }
 
+  /* v0.3.99 (R12Y104 · #451): COMPASS 搬入票 画面の 「保存」 と同じ CT 番号の形 (英字 4 + 数字 7)。opts.ct_format の時だけ — 違う形 = その行は入力しない + 警告 CT_FORMAT */
+  var CT_RE = /^[A-Za-z]{4}[0-9]{7}$/;
+  function ctFormatOk(v) { return v === null || v === undefined || CT_RE.test(String(v)); }
+
   function compareRow(row, cell, dupCts, opts) {
     var out = { container_id: row.container_id === undefined ? null : row.container_id, ct: row.ct === undefined ? null : row.ct,
       ct_id: row.ct_id === undefined ? null : row.ct_id, etag: null, status: row.status === undefined ? null : row.status, skip: null,
@@ -105,6 +109,11 @@
       return out;
     }
     put.g_w = put.n_w;
+    if (opts && opts.ct_format && !ctFormatOk(put.ct)) {
+      out.skip = 'CT_FORMAT';
+      out.warnings = uniqSorted(warns.concat(['CT_FORMAT']), WARN_CODES);
+      return out;
+    }
     var tt = targetType(cell.crcf9_type);
     put.type = tt[0];
     if (put.ct && dupCts && dupCts.indexOf(normText(put.ct)) >= 0) warns.push('CT_DUP');
@@ -246,7 +255,7 @@
     var self = this;
     if (!this.fetch) return Promise.reject(new Error('DRY — 送信しません'));
     this.calls.push(['GET', id]);
-    var sel = 'crcf9_container_informationid,' + FIELDS.map(function (f) { return f[1]; }).join(',') + ',' + FORM_DV;   /* v0.3.65: 形態 も読む */
+    var sel = 'crcf9_container_informationid,' + FIELDS.map(function (f) { return f[1]; }).join(',') + ',' + FORM_DV + ',' + DETAIL_DV;   /* v0.3.65: 形態 も読む · v0.3.99: 明細 (想定重量) */
     return this.fetch(this._url(id) + '?$select=' + sel, { method: 'GET', headers: this._hdr() }).then(function (r) {
       return r.status === 200 ? r.json() : null;
     }).catch(function () { return null; }).then(function (x) { self.last = x; return x; });
@@ -276,11 +285,144 @@
           });
           if (bad.length) return { result: 'REREAD_DIFF', ct_id: p.ct_id, before: before, after: after, field: bad[0] };
           var pick = function (o) { var x = {}; Object.keys(body).forEach(function (k) { var rk = recKey(k); x[rk] = o[rk] === undefined ? null : o[rk]; }); return x; };
-          return { result: 'OK', ct_id: p.ct_id, cell: { ct_id: p.ct_id, fields: Object.keys(body).map(recKey).sort(), before: pick(before), after: pick(after) } };
+          return { result: 'OK', ct_id: p.ct_id, detail_id: after[DETAIL_DV] || before[DETAIL_DV] || null,
+            cell: { ct_id: p.ct_id, fields: Object.keys(body).map(recKey).sort(), before: pick(before), after: pick(after) } };
         });
       });
     });
   };
+  /* ── v0.3.99 (R12Y104 · #451): ブッキング詳細の 想定重量 (cr49f_net) も実績に — COMPASS 搬入票 画面の 「保存」 と同じ:
+     Booking_detail_id で束ね Sum(N/W) / 1000 (丸めない)。コンテナを入力した後 (同じボタン · 同じ職員トークン) 明細ごとに:
+     明細 GET (想定重量 · 本数 · etag) → その明細に繋がったコンテナ 全部 GET → 本数 = 繋がった数 · N/W 全部あり の時だけ
+     違えば (0.01 以上) If-Match PATCH → もう一度 GET で確認。書かない時 = skip_reason (黄色 · 記録) · コンテナの入力は成功のまま。
+     記録 = compass_done value.booking_detail [{id, result, before, after, skip_reason, n, sum_nw}]。元に戻す = restoreNet (今 = 入れた値 の時だけ before へ)。 ── */
+  var DETAIL_DV = '_crcf9_booking_detail_id_value', DETAIL_SET = 'cr49f_booking_details', NET = 'cr49f_net', NET_COUNT = 'cr49f_count', NET_TOL = 0.01;
+  var NET_SKIP_LABEL = { NO_DETAIL: '明細に繋がっていない', READ_FAIL: '明細を読めない', NO_CONTAINER: '明細のコンテナがない',
+    COUNT_DIFF: '明細の本数と繋がったコンテナの数が違う', NW_BLANK: 'N/W が空のコンテナがある', PRECONDITION_FAILED: '他の人が先に変更',
+    REREAD_DIFF: '読み直した値が違う', ERROR: 'エラー', CHANGED: '他の値に変わっている — 戻さない' };
+  function netNum(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var x = Number(v);
+    return isFinite(x) ? x : null;
+  }
+  function netSame(a, b) { a = netNum(a); b = netNum(b); return a !== null && b !== null && Math.abs(a - b) < NET_TOL - 1e-9; }
+  /* 明細 1 つの 想定重量 を計算 (純粋): detail = 明細 GET の値 · cts = 繋がったコンテナ [{crcf9_n_w}] → {want, n, count, sum_nw, skip_reason} */
+  function netPlan(detail, cts) {
+    cts = cts || [];
+    var n = cts.length, cnt = netNum((detail || {})[NET_COUNT]), sum = 0, blank = 0;
+    cts.forEach(function (c) {
+      var v = c ? c.crcf9_n_w : null;
+      var x = (v === null || v === undefined || v === '') ? NaN : Number(v);
+      if (!isFinite(x)) { blank += 1; return; }
+      sum += x;
+    });
+    var out = { n: n, count: cnt, sum_nw: sum, want: null, skip_reason: null };
+    if (!n) out.skip_reason = 'NO_CONTAINER';
+    else if (cnt === null || cnt !== n) out.skip_reason = 'COUNT_DIFF';
+    else if (blank) out.skip_reason = 'NW_BLANK';
+    else out.want = sum / 1000;
+    return out;
+  }
+  Writer.prototype._detailUrl = function (id) { return this.base + DETAIL_SET + '(' + id + ')'; };
+  Writer.prototype.getDetail = function (id) {
+    var self = this;
+    this.calls.push(['GET_DETAIL', id]);
+    return this.fetch(this._detailUrl(id) + '?$select=' + NET + ',' + NET_COUNT, { method: 'GET', headers: this._hdr() }).then(function (r) {
+      return r.status === 200 ? r.json() : null;
+    }).catch(function () { return null; }).then(function (x) { self.lastDetail = x; return x; });
+  };
+  Writer.prototype.detailCts = function (id) {
+    this.calls.push(['GET_DETAIL_CTS', id]);
+    var url = this.base + 'crcf9_container_informations?$select=crcf9_container_informationid,crcf9_n_w&$filter=' + encodeURIComponent(DETAIL_DV + ' eq ' + id);
+    return this.fetch(url, { method: 'GET', headers: this._hdr() }).then(function (r) {
+      return r.status === 200 ? r.json() : null;
+    }).then(function (j) { return j && Array.isArray(j.value) ? j.value : null; }).catch(function () { return null; });
+  };
+  /* PATCH 想定重量 (If-Match) → もう一度 GET で確認 → {result, after} */
+  Writer.prototype._patchNet = function (id, d, want) {
+    var self = this, body = {};
+    body[NET] = want;
+    this.calls.push(['PATCH_DETAIL', id]);
+    return this.fetch(this._detailUrl(id), { method: 'PATCH', headers: this._hdr({ 'If-Match': d['@odata.etag'] || '*', 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 412) return { result: 'PRECONDITION_FAILED' };
+      if (r.status !== 200 && r.status !== 204) return { result: 'ERROR', error: 'PATCH ' + r.status };
+      return self.getDetail(id).then(function (a) {
+        if (!a) return { result: 'REREAD_DIFF', error: 'GET 失敗' };
+        return netSame(a[NET], want) ? { result: 'OK', after: netNum(a[NET]) } : { result: 'REREAD_DIFF', after: netNum(a[NET]) };
+      });
+    }).catch(function (e) { return { result: 'ERROR', error: e.message }; });
+  };
+  /* results = apply() の結果 (OK の行の detail_id) → 明細ごとに 想定重量 を合わせる。戻り値 = 記録の配列 (明細のない行 = id null · NO_DETAIL) */
+  Writer.prototype.syncNet = function (results) {
+    var self = this;
+    if (!this.enabled) return Promise.reject(new Error('DRY — 送信しません'));
+    var ids = [], recs = [];
+    (results || []).forEach(function (r) {
+      if (!r || r.result !== 'OK') return;
+      if (!r.detail_id) { recs.push({ id: null, ct_id: r.ct_id, result: 'SKIP', before: null, after: null, skip_reason: 'NO_DETAIL' }); return; }
+      var k = String(r.detail_id).toLowerCase();
+      if (ids.indexOf(k) < 0) ids.push(k);
+    });
+    ids.sort();
+    var chain = Promise.resolve();
+    ids.forEach(function (id) {
+      chain = chain.then(function () {
+        return self.getDetail(id).then(function (d) {
+          if (!d) { recs.push({ id: id, result: 'SKIP', before: null, after: null, skip_reason: 'READ_FAIL' }); return null; }
+          var before = netNum(d[NET]);
+          return self.detailCts(id).then(function (cts) {
+            if (!cts) { recs.push({ id: id, result: 'SKIP', before: before, after: null, skip_reason: 'READ_FAIL' }); return null; }
+            var pl = netPlan(d, cts), rec = { id: id, result: 'SKIP', before: before, after: null, skip_reason: pl.skip_reason, n: pl.n, sum_nw: pl.sum_nw };
+            if (pl.skip_reason) { recs.push(rec); return null; }
+            if (netSame(before, pl.want)) { rec.result = 'SAME'; rec.after = before; recs.push(rec); return null; }
+            return self._patchNet(id, d, pl.want).then(function (x) {
+              rec.result = x.result; rec.after = x.after === undefined ? null : x.after;
+              if (x.result !== 'OK') rec.skip_reason = x.result;
+              if (x.error) rec.error = x.error;
+              recs.push(rec);
+            });
+          });
+        });
+      });
+    });
+    return chain.then(function () { return recs; });
+  };
+  /* 元に戻す: 入力の記録 (booking_detail · result OK) → 今の 想定重量 = 入れた値 の時だけ before へ (If-Match) → もう一度 GET。違う値 = CHANGED (戻さない) */
+  Writer.prototype.restoreNet = function (recs) {
+    var self = this;
+    if (!this.enabled) return Promise.reject(new Error('DRY — 送信しません'));
+    var out = [], chain = Promise.resolve();
+    (recs || []).filter(function (r) { return r && r.id && r.result === 'OK' && netNum(r.before) !== null; }).forEach(function (r) {
+      chain = chain.then(function () {
+        return self.getDetail(r.id).then(function (d) {
+          var rec = { id: r.id, result: 'SKIP', before: d ? netNum(d[NET]) : null, after: null, skip_reason: null };
+          if (!d) { rec.skip_reason = 'READ_FAIL'; out.push(rec); return null; }
+          if (!netSame(d[NET], r.after)) { rec.skip_reason = 'CHANGED'; out.push(rec); return null; }
+          return self._patchNet(r.id, d, netNum(r.before)).then(function (x) {
+            rec.result = x.result; rec.after = x.after === undefined ? null : x.after;
+            if (x.result !== 'OK') rec.skip_reason = x.result;
+            out.push(rec);
+          });
+        });
+      });
+    });
+    return chain.then(function () { return out; });
+  };
+  /* 確認窓 · 結果の 1 行: 「想定重量 (ブッキング詳細) も実績に更新: 46 → 45.79」 (更新できなかった明細 = 件数 · 理由) */
+  function netText(recs) {
+    var fmt = function (v) { return v === null || v === undefined ? '（空）' : String(Math.round(Number(v) * 1000) / 1000); };
+    var ok = (recs || []).filter(function (r) { return r.result === 'OK'; });
+    var ng = (recs || []).filter(function (r) { return r.result !== 'OK' && r.result !== 'SAME'; });
+    var t = ok.length ? '想定重量 (ブッキング詳細) も実績に更新: ' + ok.map(function (r) { return fmt(r.before) + ' → ' + fmt(r.after); }).join(' · ') : '';
+    if (ng.length) {
+      var why = [];
+      ng.forEach(function (r) { var w = NET_SKIP_LABEL[r.skip_reason] || r.skip_reason || r.result; if (why.indexOf(w) < 0) why.push(w); });
+      t += (t ? ' · ' : '') + '想定重量を更新しなかった明細 ' + ng.length + ' 件（' + why.join(' · ') + '）';
+    }
+    return t;
+  }
+
   /* v0.3.65 (R12Y Part 001): 形態 (Lookup) を空に戻す = DELETE …/crcf9_form/$ref → もう一度 GET で空を確認 (元に戻す だけが使う) */
   Writer.prototype.clearForm = function (id, ifMatch) {
     var self = this;
@@ -379,7 +521,8 @@
   var api = { RULES_VERSION: RULES_VERSION, FIELDS: FIELDS, STATES: STATES, WARN_CODES: WARN_CODES, toInt: toInt, normText: normText,
     putText: putText, normCode: normCode, nowValue: nowValue, targetType: targetType, compareRow: compareRow, ivAllOk: ivAllOk,
     compareIv: compareIv, followTarget: followTarget, sameCond: sameCond, FOLLOW_OPT: FOLLOW_OPT, Writer: Writer, compassDoneAction: compassDoneAction, verifyPlan: verifyPlan, verifyAction: verifyAction, shaText: shaText, trialAt: trialAt, NumInvalid: NumInvalid,
-    FORM_DV: FORM_DV, FORM_BIND: FORM_BIND, formBind: formBind, bindGuid: bindGuid, formTypeBlank: formTypeBlank, typeHint: typeHint };
+    FORM_DV: FORM_DV, FORM_BIND: FORM_BIND, formBind: formBind, bindGuid: bindGuid, formTypeBlank: formTypeBlank, typeHint: typeHint,
+    ctFormatOk: ctFormatOk, netPlan: netPlan, netSame: netSame, netText: netText, DETAIL_DV: DETAIL_DV, NET_SKIP_LABEL: NET_SKIP_LABEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.C01 = root.C01 || {};
   root.C01.compass = api;

@@ -2,6 +2,16 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.99 (2026-12-04) — R12Y104: Compass入力 — 想定重量 (ブッキング詳細) も実績に · CT 番号の形
+
+- COMPASS 搬入票 画面の 「保存」 と同じ: コンテナを入力した後 (同じボタン · 同じ職員トークン) 入力した行の 明細 (Booking_detail_id) ごとに
+  明細 GET → その明細に繋がったコンテナ 全部 GET → Sum(N/W) ÷ 1000 (丸めない) が 想定重量 (cr49f_net) と 0.01 以上違えば If-Match PATCH → もう一度 GET で確認。
+- 書かない時 (黄色 · 記録 skip_reason): 明細の本数 (cr49f_count) ≠ 繋がったコンテナの数 · N/W が空 · 明細に繋がっていない · 読めない · 412 · エラー。コンテナの入力は成功のまま。
+- 記録 = compass_done value.booking_detail [{id, result, before, after, skip_reason, n, sum_nw}] · 入力の記録に 1 行 「想定重量 (ブッキング詳細) も実績に更新: 46 → 45.79」。
+- 元に戻す = 想定重量 も前の値へ (今 = 入れた値 の時だけ · 違う値 = 戻さない)。
+- 設定 C01.COMPASS.net_sync = 'admin' (管理者ログインだけ · 1 IV 実入力試験の後 true) · ct_format = true (英字4 + 数字7 でない CT の行は入力しない + 警告)。
+- 試験: tests/compass_net_cases.js (node 27) · tests/test_compass_net_r12y104.py (画面 19)。
+
 ## 0.3.98 (2026-12-04) — R12Y98: 「入力後の差異」 枠の作り直し = 1 枚にまとめる
 
 - エンジン v0.5.218 (input_diff_recreate_group) の queue recreate_group がある 「入力後の差異」 (COMPASS で枠が作り直され · 入力した枠が COMPASS に無い · 値 6 項目が同じ) = 同じ IV で 1 枚 「枠の作り直し（n 本）」。
