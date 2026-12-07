@@ -104,12 +104,13 @@ def main():
             page.route(DV + "/**", net_handler(cells, details, state, L.dv_handler(cells, state)))
             page.goto(f"http://127.0.0.1:{port}/")
             page.wait_for_selector("#ln-splash", timeout=20000)
-            ok("config: ct_format true · net_sync 'admin' (관리자 1 IV 실입력 시험까지)", page.evaluate("C01.COMPASS.ct_format === true && C01.COMPASS.net_sync === 'admin'"))
+            ok("config: ct_format true · net_sync true (R12Y130U1 · #460 직원 전원)", page.evaluate("C01.COMPASS.ct_format === true && C01.COMPASS.net_sync === true"))
             page.evaluate(G.STUB, staff)
             page.evaluate("document.getElementById('ln-splash').style.display='none'; document.getElementById('app').style.display=''; "
                           "C01.app.start(new C01.sources.Graph())")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            # 1) 관리자 아님 + 'admin' = 想定重量 안 함 (창 안내 줄 없음)
+            # 1) 관리자 아님 + 'admin' = 想定重量 안 함 (창 안내 줄 없음) — v0.3.101 기본 true 라 이 칸만 'admin' 으로 바꿔 봄
+            page.evaluate("C01.COMPASS.net_sync = 'admin'")
             page.locator('[data-compass="TST2611-01"]').first.click()
             page.wait_for_selector("#compass-table", timeout=15000)
             ok("'admin' · 관리자 아님 = 想定重量 줄 없음", page.locator("#compass-net").count() == 0)

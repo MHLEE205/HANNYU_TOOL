@@ -7,7 +7,7 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.100',
+  version: '0.3.101',
   date: '2026-12-04',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
@@ -156,9 +156,10 @@ C01.COMPASS = {
   /* v0.3.48 (R10B · #298): 窓の 「試験運用中」 の印 (false = 出さない · 記録の trial とは別) */
   badge: false,
   /* v0.3.99 (R12Y104 · #451): COMPASS 搬入票 画面の 「保存」 と同じ — CT 番号の形 (英字4 + 数字7) 検査 · 想定重量 (ブッキング詳細 cr49f_net = N/W 合計 ÷ 1000) も実績に。
-     net_sync: 'admin' = 管理者ログインだけ (管理者の 1 IV 実入力試験まで) · true = 全員 · false = しない */
+     net_sync: 'admin' = 管理者ログインだけ · true = 全員 · false = しない
+     v0.3.101 (R12Y130U1 · #460): 全員 (true) */
   ct_format: true,
-  net_sync: 'admin'
+  net_sync: true
 };
 
 /* v0.3.2 (R7B): PDF を画面の中に描く pdf.js (cdnjs · 版固定 · LEENAI の他 TOOL と同じ版) */
