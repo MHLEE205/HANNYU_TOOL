@@ -808,7 +808,11 @@ window.C01 = window.C01 || {};
       /* v0.3.93 (R12Y81U1): カードの無い行でも need_fields が全部 人の値 = 確認済 (エンジン: 人の値 + 開いたカード 0 = 確認済 と同じ) */
       if ((had || (r.need_fields || []).length) && !open.length && Object.keys(human).length && !needLeft.length) st = '確認済';
     }
-    return { st: st, human: human };
+    /* v0.3.102 (R12Y130U2 · #465): 写真後送 — エンジン反映 (rows[].photo_later) = 確認済 · 自分 · 他の人の確認 (反映待ち) も 確認済 · 元に戻した = エンジンの判定へ */
+    var plS = C01.photoLater ? C01.photoLater.rowState(r, iv) : null;
+    if (plS === 'undone' && st === '確認済') st = r.engine_status || st;
+    else if (plS === 'pending' && (st === '受信中' || st === '再確認')) st = '確認済';
+    return { st: st, human: human, pl: (plS === 'engine' || plS === 'pending') && st === '確認済' };
   }
   C01.statusOf = statusOf;   /* v0.3.69 (R12Y9): 試験用 (行の表示状態 · overlay と一緒に) */
   C01.overlay = function () { return overlay(); };
@@ -831,7 +835,7 @@ window.C01 = window.C01 || {};
 
   function buildGroups() {
     var ov = overlay();
-    var out = [], cnt = { check: 0, compass: 0, remind: 0, frozen: 0, auto: 0, human: 0, pwait: 0, pcheck: 0 }, no = 0;
+    var out = [], cnt = { check: 0, compass: 0, remind: 0, frozen: 0, auto: 0, human: 0, pwait: 0, pcheck: 0, pl: 0 }, no = 0;
     var today = (S.info && S.info.today) || '';
     var ivs = ((S.jik && S.jik.ivs) || []).filter(function (iv) { return portOk(iv.pol) && ivLive(iv); })
       .slice().sort(function (a, b) { return (a.cy_cut || '') < (b.cy_cut || '') ? -1 : (a.cy_cut || '') > (b.cy_cut || '') ? 1 : (a.iv_no < b.iv_no ? -1 : 1); });
@@ -866,7 +870,7 @@ window.C01 = window.C01 || {};
           (cand.where || []).join(' / ') + (cand.recv && cand.recv.length ? ' · ' + cand.recv.join(' / ') : '') + '）— 未着ではない可能性 · 催促の対象外' : '';
         var candQid = cand && cand.qid && (cand.files || []).length ? cand.qid : null;    /* v0.3.31 (R8V #254): 候補ファイルがある時だけ押せる */
         var frozen = !!r.input_frozen && x.st === '確認済' && !ivUndo && !(ov.take && ov.take[r.container_id]);   /* v0.3.52 (R10W · #307): エンジン input_frozen = 確認済（入力済） */
-        var row = { kind: 'row', key: rowKey(iv, r), r: r, st: x.st, human: x.human, vals: vals, short: short, rTitle: rTitle, wait: wait, openQ: openQ, candTitle: candTitle, candQid: candQid, frozen: frozen };
+        var row = { kind: 'row', key: rowKey(iv, r), r: r, st: x.st, human: x.human, vals: vals, short: short, rTitle: rTitle, wait: wait, openQ: openQ, candTitle: candTitle, candQid: candQid, frozen: frozen, pl: !!x.pl };
         row.dk = dispKind(r, row);                            /* v0.3.60 (R11R · #334): auto (緑) / human (青) / '' */
         return row;
       });
@@ -884,7 +888,8 @@ window.C01 = window.C01 || {};
       if (remind) cnt.remind += 1;
       cnt.frozen += rows.filter(function (x) { return x.frozen; }).length;
       cnt.auto += rows.filter(function (x) { return x.dk === 'auto'; }).length;     /* v0.3.60 (R11R · #334): 入力済 を含む · エンジン判定で分ける */
-      cnt.human += rows.filter(function (x) { return x.dk === 'human'; }).length;
+      cnt.human += rows.filter(function (x) { return x.dk === 'human' && !x.pl; }).length;
+      cnt.pl += rows.filter(function (x) { return x.pl; }).length;        /* v0.3.102 (R12Y130U2 · #465): 確認済（写真後送）= 別に数える (自動OK · 確認済 に入れない) */
       /* v0.3.88 (R12Y67 · #411): 輸出許可書 — 許可待ち (送付済 · 未着 + CUT 過ぎ 許可なし) · 許可書 確認 (エンジンが決められない) */
       var pst = C01.customs && C01.customs.permitState ? C01.customs.permitState(iv) : null;
       var pWait = !!(pst && (pst.st === 'wait' || pst.st === 'wait_cut' || pst.st === 'none')), pChk = !!(pst && (pst.st === 'check' || pst.check));   /* wait_cut = v0.3.89 (R12Y68 · #413) */
@@ -1057,7 +1062,8 @@ window.C01 = window.C01 || {};
         '<button class="c01-f c01-f-pwait' + (S.filter === 'pwait' ? ' on' : '') + '" data-filter="pwait" title="通関書類は送付済 · 輸出許可書がまだ届いていない IV（CY CUT を過ぎた 「許可なし」 も含む）">許可待ち ' + b.cnt.pwait + '件</button>' +
         '<button class="c01-f c01-f-pcheck' + (S.filter === 'pcheck' ? ' on' : '') + '" data-filter="pcheck" title="輸出許可書らしい書類をエンジンが決められない IV（zip のパスワード · IV が違う · 読み取り不確か）">許可書 確認 ' + b.cnt.pcheck + '件</button>' : '') +
       '<span class="c01-kcnt" id="kind-count" title="入力済 の行も含む · エンジンの判定で分けた数（緑 = エンジンの自動OK · 青 = 人が確認）">' +
-        '<span class="st-ok">自動OK ' + b.cnt.auto + '</span> · <span class="st-hum">確認済 ' + b.cnt.human + '</span></span>' +      /* v0.3.60 (R11R · #334) */
+        '<span class="st-ok">自動OK ' + b.cnt.auto + '</span> · <span class="st-hum">確認済 ' + b.cnt.human + '</span>' +
+        (b.cnt.pl ? ' · <span class="st-hum c01-plcnt" id="pl-count" title="搬入票の値で人が確認（写真は後から）">写真後送 ' + b.cnt.pl + '</span>' : '') + '</span>' +      /* v0.3.60 (R11R · #334) */
       '<label class="c01-chk"><input type="checkbox" id="show-unarrived"' + (S.showUnarrived ? ' checked' : '') + '>メール未着も表示</label>' +
       '</div></div>';
     /* v0.3.2 (R7B): 横スクロール 0 — 列幅は colgroup (table-layout: fixed) · 長い列 (品目・圧縮業者・Plant) は 2 行まで + title で全文 */
@@ -1085,6 +1091,7 @@ window.C01 = window.C01 || {};
         ((iv.customs_docs || []).length ? '<button class="c01-btn-sub c01-customs" data-customs="' + esc(iv.iv_no) + '" title="通関業者から届いた書類（参考 · 値には使いません）">通関書類 ' + iv.customs_docs.length + '</button>' : '') +
         remindRoundHtml(iv) +                                     /* v0.3.40 (R9M Part B-2) */
         (g.remind ? '<button class="c01-btn-sub" data-remind="' + esc(iv.iv_no) + '">✉ 催促</button>' : '') +
+        (C01.photoLater && !g.onlyUn ? C01.photoLater.headHtml(g) : '') +   /* v0.3.102 (R12Y130U2 · #465): 写真後送 (Compass入力 の前) */
         (g.compassDone ? '<button class="c01-done" data-compass="' + esc(iv.iv_no) + '" title="Compass入力の記録 · 元に戻す">✓ 入力済</button>' :
           g.allOk ? '<button class="c01-btn-pri" data-compass="' + esc(iv.iv_no) + '">⬇ Compass入力</button>' :
             (!g.onlyUn ? '<button class="c01-blocked" data-compass="' + esc(iv.iv_no) + '" title="全台が 自動OK / 確認済 になると入力できます（比較表だけ見られます）">Compass入力（未完了あり）</button>' : '')) +
@@ -1108,7 +1115,7 @@ window.C01 = window.C01 || {};
         /* v0.3.60 (R11R · #334): 状況 = 自動OK (緑) / 確認済 (青) · 固定の行は後ろに小さく 「✓入力済」 (色が見えなくても 文字で分かる) */
         var hum = x.dk === 'human';
         var stK = hum ? 'st-hum' : 'st-ok';
-        var stLab = (hum ? '確認済' : x.dk === 'auto' ? '自動OK' : esc(x.st)) + (x.frozen ? ' <small class="c01-inmark">✓入力済</small>' : '');
+        var stLab = (hum ? (x.pl ? '確認済（写真後送）' : '確認済') : x.dk === 'auto' ? '自動OK' : esc(x.st)) + (x.frozen ? ' <small class="c01-inmark">✓入力済</small>' : '');
         var frzT = x.frozen ? 'Compass入力 の時の値 · 枠で固定（' + String((r.input_frozen || {}).done_at || '').slice(5, 16).replace('T', ' ') + ' 入力）— 元に戻す = Compass入力 の 「元に戻す」' : '';
         var dkT = x.dk === 'auto' ? 'エンジンの自動OK' + (x.frozen ? '（Compass入力 済み）' : '') : x.dk === 'human' ? '人が確認した行' + (x.frozen ? '（Compass入力 済み）' : '') : '';
         var stCell = (x.st === '自動OK' || x.st === '確認済') && valueEditOn() ? '<button class="' + stK + ' c01-okedit' + (x.frozen ? ' c01-frozen' : '') + '" data-okedit="' + esc(x.key) + '" data-dk="' + esc(x.dk) + '" title="' + esc(dkT + ' · ' + (frzT ? frzT + ' · ' : '') + 'クリックで値を修正（確認済（手入力）に変わります）') + '">' + stLab + '</button>' :
@@ -1122,7 +1129,8 @@ window.C01 = window.C01 || {};
         else if (x.over) stCell = '<span class="c01-over" title="行が COMPASS の枠の数より多く、この行には枠がありません — 間違って作られた行・割り当ての間違いの可能性があります（台数には数えません）">COMPASS 枠外</span> ' + stCell;
         else if (x.wakuSkip) stCell = '<span class="c01-unassigned c01-wakuskip" title="CT が読めない写真の束です（行ではなく候補 · 枠外には数えません）— 確認・入力 の 「写真の CT」 でどのコンテナか選んでください">CTが読めない写真 · 候補あり</span> ' + stCell;   /* v0.3.45 (R9W 0-4b) */
         else if (x.unassigned) stCell = '<span class="c01-unassigned" title="COMPASS の枠がまだ決まっていない行（台数は枠の数で数えます）">未割当</span> ' + stCell;
-        if (r.confirmed_suspect && x.st === '確認済') stCell += ' ' + suspectBadge(r);      /* v0.3.47 (R9Y Part 0-1): 確認済 でも 他社の疑い (値 · 状態は そのまま) */
+        if (r.confirmed_suspect && x.st === '確認済') stCell += ' ' + suspectBadge(r);
+        if (C01.photoLater) stCell += C01.photoLater.rowBadge(r);          /* v0.3.102 (R12Y130U2 · #465): 写真が届いた後 (違う = 赤 · 一致) */      /* v0.3.47 (R9Y Part 0-1): 確認済 でも 他社の疑い (値 · 状態は そのまま) */
         if (r.same_cand && !sameDone(r.same_cand.pair_id, b.ov)) stCell += ' <button class="c01-samebadge" data-same="' + esc(r.same_cand.pair_id) + '" title="' +
           esc(r.same_cand.role === 'fax' ? '写真の行と同じコンテナかもしれません（FAX の CT・シールの読み違い）— クリックで確認' : 'FAX の行と同じコンテナかもしれません — クリックで確認') + '">同一候補</button>';
         stCell += rowInfo(iv, r, x, b.ov) + (canSlotChange() && r.ct ? ' <button class="c01-slotbtn" data-slot="' + esc(x.key) + '" title="スロット変更">⇄</button>' : '') +
@@ -1153,6 +1161,7 @@ window.C01 = window.C01 || {};
     root.querySelectorAll('[data-photos]').forEach(function (el) { el.onclick = function (ev) { openPhotos(ev, el.getAttribute('data-photos'), 0); }; });
     root.querySelectorAll('[data-docs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openDocs(el.getAttribute('data-docs')); }; });
     root.querySelectorAll('[data-compass]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openCompass(el.getAttribute('data-compass')); }; });
+    root.querySelectorAll('[data-plater]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.photoLater) C01.photoLater.open(el.getAttribute('data-plater')); }; });   /* v0.3.102 */
     root.querySelectorAll('[data-remind]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openRemind(el.getAttribute('data-remind')); }; });
     root.querySelectorAll('[data-csend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.open(el.getAttribute('data-csend'), el.hasAttribute('data-csend-off')); }; });   /* v0.3.63 */
     root.querySelectorAll('[data-customs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openCustoms(el.getAttribute('data-customs')); }; });

@@ -745,3 +745,9 @@ button.c01-csend-dom { min-height: 30px; display: inline-flex; align-items: cent
 .c01-vleft tr.w th { box-shadow: inset 4px 0 0 #e8892a; }
 .c01-vlw { color: var(--c-diff); font-weight: 600; }
 .c01-keepleft { font-weight: 600; }
+/* v0.3.102 (R12Y130U2 · #465): 写真後送 */
+.c01-plater-soon { margin-left: 6px; padding: 1px 6px; font-size: 11px; background: #eef4ff; border: 1px solid #7a9be0; border-radius: 4px; color: #23458f; }
+.c01-plater-ok { margin-left: 6px; padding: 1px 8px; font-size: 12px; background: #e6f0ff; border: 1px solid #3a6fd8; border-radius: 4px; color: #1d4aa8; cursor: pointer; }
+.c01-plater-match { margin-left: 6px; padding: 1px 6px; font-size: 11px; background: #e9f7ec; border: 1px solid #3c9a52; border-radius: 4px; color: #1f6a32; }
+.c01-plater-differ { margin-left: 6px; padding: 1px 6px; font-size: 12px; font-weight: bold; background: #ffe6e6; border: 1px solid #d22; border-radius: 4px; color: #b00; }
+.c01-plater-tbl th, .c01-plater-tbl td { padding: 3px 12px; text-align: left; } .c01-plater-tbl td.r { text-align: right; }

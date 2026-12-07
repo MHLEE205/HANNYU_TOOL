@@ -109,7 +109,7 @@ def main():
             page.evaluate("document.getElementById('ln-splash').style.display='none'; document.getElementById('app').style.display=''; "
                           "C01.app.start(new C01.sources.Graph())")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            # 1) 관리자 아님 + 'admin' = 想定重量 안 함 (창 안내 줄 없음) — v0.3.101 기본 true 라 이 칸만 'admin' 으로 바꿔 봄
+            # 1) 관리자 아님 + 'admin' = 想定重量 안 함 (창 안내 줄 없음) — v0.3.102 기본 true 라 이 칸만 'admin' 으로 바꿔 봄
             page.evaluate("C01.COMPASS.net_sync = 'admin'")
             page.locator('[data-compass="TST2611-01"]').first.click()
             page.wait_for_selector("#compass-table", timeout=15000)

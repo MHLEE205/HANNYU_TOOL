@@ -566,7 +566,16 @@ C01.customs = (function () {
   function bodyText(st) {
     var me = api().S.me || {};
     var C = C01.CUSTOMS;
-    return fill(C.body, { broker: st.broker || BROKER_PH, person: st.person || PERSON_PH }) + '\n\n' + fill(C.signature, { name: me.name || '', email: me.email || '' }) + '\n\n' + C.footer;
+    return laterBody(fill(C.body, { broker: st.broker || BROKER_PH, person: st.person || PERSON_PH }), st) + '\n\n' + fill(C.signature, { name: me.name || '', email: me.email || '' }) + '\n\n' + C.footer;
+  }
+  /* v0.3.102 (R12Y130U2 · #465 Part 3): 写真後送 の IV = 本文に 「写真は入手次第送付いたします。」 1 行 (「宜しくお願い致します」 の前 · 無ければ 本文の最後) ·
+     写真 zip は作らない (搬入票 だけリンク) · 記録 customs_sent / customs_draft の photo_later = true */
+  function later(st0) { var iv = st0 && api().ivById(st0.iv); return !!(iv && C01.photoLater && C01.photoLater.ivLater(iv)); }
+  function laterBody(t, st0) {
+    if (!later(st0)) return t;
+    var line = C01.photoLater.BODY_LINE, m = /^.*(宜しく|よろしく)お願い(致|いた)します.*$/m.exec(t);
+    if (t.indexOf(line) >= 0) return t;
+    return m ? t.slice(0, m.index) + line + '\n' + t.slice(m.index) : t.replace(/\s*$/, '') + '\n' + line;
   }
   function bodyHtml(txt) {
     return '<div style="font-family:\'Meiryo\',\'Yu Gothic\',sans-serif;font-size:10.5pt">' + api().esc(txt).replace(/\n/g, '<br>') + '</div>';
@@ -854,7 +863,8 @@ C01.customs = (function () {
     }
     if (rq.extra.indexOf('搬入票') >= 0) (ph.docs || []).forEach(function (d) { if (d.path) docs.push({ path: d.path, size: d.size || 0 }); });
     var sum = function (xs) { return xs.reduce(function (s, x) { return s + (x.size || 0); }, 0); };
-    return { photos: photos, docs: docs, noPhoto: noPhoto, photoBytes: sum(photos), docBytes: sum(docs), needDocs: rq.extra.indexOf('搬入票') >= 0, needPhoto: rq.extra.indexOf('PHOTO') >= 0 };
+    var nP = rq.extra.indexOf('PHOTO') >= 0 && !later(st);       /* v0.3.102 (R12Y130U2): 写真後送 = 写真 zip なし (本文に 「写真は入手次第」) */
+    return { photos: nP ? photos : [], docs: docs, noPhoto: nP ? noPhoto : [], photoBytes: nP ? sum(photos) : 0, docBytes: sum(docs), needDocs: rq.extra.indexOf('搬入票') >= 0, needPhoto: nP };
   }
   function mb(n) { return (Math.round(n / 1048576 * 10) / 10) + ' MB'; }
   function shareDays() { var d = Number(C01.CUSTOMS && C01.CUSTOMS.shareDays); return d > 0 && d <= 30 ? d : 7; }
@@ -1213,7 +1223,8 @@ C01.customs = (function () {
       var v = { test: res.test, route: st.route, subject: args.subject, to: res.to, cc: res.cc, to_n: res.to.length, cc_n: res.cc.length, draft_id: res.draft_id, web_link: res.web_link || '',
         internet_message_id: res.internet_message_id || '', file: r.file, pages: r.pages, pdf_sha256: r.sha256, extra: rq.extra, brokers: rq.brokers, req_unknown: rq.unknown,
         broker_dom: st.brokerDom || '', real_to_n: recips().to.length, real_cc_n: recips().cc.length, to_how: recips().how,
-        share: shareRec(share), share_error: shareErr ? shareErr.slice(0, 300) : undefined, share_test: st.shareTest ? true : undefined, broker_compass: bcRec(), si_excel: sixRec(six) };
+        share: shareRec(share), share_error: shareErr ? shareErr.slice(0, 300) : undefined, share_test: st.shareTest ? true : undefined, broker_compass: bcRec(), si_excel: sixRec(six),
+        photo_later: later(st) ? true : undefined };
       return a.writeAction(a.mkAction('customs_draft', { iv: ivNo, ct: null, field: null, source: null, value: v })).then(function () { return res; });
     }).then(function (res) {
       if (!st || st.iv !== ivNo) return;
@@ -1322,7 +1333,7 @@ C01.customs = (function () {
           s1_conv: route === 's1_shared' && st.shared.ambiguous && st.convI >= 0 ? st.shared.convs[st.convI].conv : undefined, s1_staff: route === 's1_shared' ? st.shared.staff : undefined,
           prop_src: route === 'manual' ? 'manual' : undefined, s1_how: (st.mail && st.mail.how) || (st.shared && st.sharedAll && st.sharedAll.how) || undefined, broker_compass: bcRec(),
           extra: rq.on ? rq.extra : undefined, extra_ack: rq.extra.length && !share ? !!st.extraAck : undefined,
-          share_error: fb ? String(shareWhy()).slice(0, 300) : undefined, share: shareRec(share), si_excel: sixRec(six) } }));
+          share_error: fb ? String(shareWhy()).slice(0, 300) : undefined, share: shareRec(share), si_excel: sixRec(six), photo_later: later(st) ? true : undefined } }));
     }).then(function () {
       if (!test && C01.clearance) C01.clearance.sent(ivNo, new Date().toISOString());   /* v0.3.83 (R12Y55 · #401): 通関依頼済 の記録 (影 = 試験用コピー + 一覧) · 失敗しても送付は終わっている */
       a.toast((test ? '試験送信しました（あなた宛て）' : '送信しました') + ' — ' + ivNo, 'ok');
@@ -1378,7 +1389,7 @@ C01.customs = (function () {
     var sub = (bl.length ? 'B/L: ' + bl.join(' / ') : '') + (si.crcf9_port_of_discharge ? (bl.length ? ' · ' : '') + 'Port of Discharge: ' + si.crcf9_port_of_discharge : '');
     return '<div class="c01-cpods">' + h + '</div>' + (sub ? '<div class="t2 c01-cpodsub" data-cpodsub>' + esc(sub) + '</div>' : '');
   }
-  return { headerBtn: headerBtn, permitBadge: permitBadge, permitState: permitState, permitOn: permitOn, openPermit: openPermit, open: open,
+  return { _laterBody: laterBody, headerBtn: headerBtn, permitBadge: permitBadge, permitState: permitState, permitOn: permitOn, openPermit: openPermit, open: open,
     permitCheckBadge: permitCheckBadge, openPermitCheck: openPermitCheck, ckState: ckState, checkOn: checkOn, noneHour: noneHour,   /* v0.3.89 (R12Y68) */ lacks: lacks, records: records, _pickBl: pickBl, _cmp: cmpCompass, _blockers: function () { return st ? blockers() : null; },
     _greeting: greeting, _sigCompany: sigCompany, _shareCut: shareCut, _baseRecips: baseRecips, _domestic: domestic, _route: function () { return st ? st.route : null; }, _recips: function () { return st ? recips() : null; },
     _subject: function () { return st ? subject() : null; }, _req: function () { return st ? reqNow() : null; }, _sendBlockers: function () { return st ? sendBlockers() : null; },
