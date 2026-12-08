@@ -7,7 +7,7 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.102',
+  version: '0.3.103',
   date: '2026-12-04',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
@@ -104,6 +104,15 @@ C01.CUSTOMS = {
   /* v0.3.95 (R12Y84U12 · #445): S/I Excel ({IV}_SI.xlsx · js/si_excel.js) — 'on' = 通関業者の表 (customs_broker_req.json) の si_excel の港に
      IV の POL が入る時 (今は LOTOS の TOKYO だけ) 送信 · 下書き に いつも添付 · 作れない / 検査に通らない = PDF だけ + 黄色 · 'off' = 付けない */
   siExcel: 'on'
+};
+
+/* v0.3.103 (R12Y132U2 · 決定 #470): 国内販売 (L インボイス) 搬入リスト・写真送付 — エンジン meta.domestic_send (out_domestic_send · act_domestic_sent) がある時だけ。
+   sendTest: true = 「送信」 は押した人 1 人だけに [test] で送る (買い手に届かない) · 「下書きで保存」 は本当の宛先 (送らない) — 実際の送信は 형님 確認の後に false
+   linkOverMB: 写真 zip がこれより大きい = SharePoint のリンク (通関の リンク送付 と同じ置き場所 · 7 日) */
+C01.DOMESTIC = {
+  enabled: true,
+  sendTest: true,
+  linkOverMB: 20
 };
 
 /* v0.3.37 (R9K Part A-1 · 決定 #263 · #264): 催促 送信直前の確認 — エンジン notify/remind.guard と同じ決まり (エンジンが下書きに付けた allow を使う)。

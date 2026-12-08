@@ -590,6 +590,114 @@ C01.sources = (function () {
       });
     });
   };
+  /* ── v0.3.103 (R12Y132U2 · 決定 #470): 国内販売 搬入リスト・写真送付 ──
+     domesticFind(bkg, ivNo, ks) = 自分のメールボックスで BKG (無ければ IV) の入ったメールを探し、internetMessageId の sha256 先頭 16 が
+     エンジンの会話 (ks) に入っているもの → その会話の一番新しいメール (下書き除く) {id, conv, subject, at} · 無ければ null (新しいメール) */
+  function sha16(s) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s || ''))).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('').slice(0, 16);
+    });
+  }
+  Graph.prototype.domesticFind = function (bkg, ivNo, ks) {
+    var self = this, want = {};
+    (ks || []).forEach(function (k) { want[k] = 1; });
+    if (!Object.keys(want).length) return Promise.resolve(null);
+    var search = function (w) {
+      if (!w) return Promise.resolve([]);
+      return self._mailGet('me/messages?$search=' + encodeURIComponent('"' + String(w).replace(/"/g, '') + '"') + '&$top=50&' + MSG_SEL).then(function (j) { return (j.value || []).filter(function (m) { return !m.isDraft; }); });
+    };
+    var pick = function (xs) {
+      return Promise.all(xs.map(function (m) { return sha16(m.internetMessageId).then(function (k) { return want[k] ? m : null; }); })).then(function (r) { return r.filter(Boolean)[0] || null; });
+    };
+    return search(bkg).then(pick).then(function (m) { return m || search(ivNo).then(pick); }).then(function (m) {
+      if (!m || !m.conversationId) return null;
+      return self._mailGet('me/messages?$filter=' + encodeURIComponent("conversationId eq '" + m.conversationId.replace(/'/g, "''") + "'") + '&$top=100&' + MSG_SEL).then(function (c) {
+        var L = (c.value || []).filter(function (x) { return !x.isDraft; }).sort(function (x, y) { return String(x.sentDateTime || x.receivedDateTime || '').localeCompare(String(y.sentDateTime || y.receivedDateTime || '')); });
+        var last = L.length ? L[L.length - 1] : m;
+        return { id: last.id, conv: m.conversationId, subject: last.subject || '', at: last.sentDateTime || last.receivedDateTime || '' };
+      });
+    });
+  };
+  /* domesticSend(m) — m = {replyToId | newMail, conv, subject, html, to, cc, files: [{name, b64, type}], bkg, draftOnly}
+     鍵: ① C01.DOMESTIC.enabled ② 試験 (C01.DOMESTIC.sendTest !== false) の 「送信」 = 宛先は押した本人 1 人 · 件名 [test] (下書き = 本当の宛先 · 送らない)
+         ③ 添付 = 「重量リスト ({BKG}).xlsx」 1 つ + zip ({CT}.zip / PHOTO.zip) 0〜1 つだけ · 件名に その BKG
+         ④ 送る直前に 下書きを読み直して 件名 · 宛先 · 添付 (isInline でないもの = 作ったファイルの一覧) を確かめる (違えば送らない · 下書きは残る) */
+  Graph.prototype.domesticSend = function (m) {
+    var self = this, C = C01.DOMESTIC || {};
+    var low = function (a) { return String(a || '').trim().toLowerCase(); };
+    if (!C.enabled || !m || !(m.replyToId || m.newMail) || (m.replyToId && m.newMail) || !m.bkg) return Promise.reject(new Error('送信の条件がそろっていません — 送信しません'));
+    var test = C.sendTest !== false && !m.draftOnly;
+    var me = low((LEENAI.user || {}).email);
+    var to = (m.to || []).map(low).filter(Boolean), cc = (m.cc || []).map(low).filter(Boolean);
+    if (test) { to = [me]; cc = []; if (!/^\[test\] /.test(m.subject || '')) return Promise.reject(new Error('試験モードの件名ではありません — 送信しません')); }
+    if (!me || !to.length) return Promise.reject(new Error('宛先がありません — 送信しません'));
+    var fs = m.files || [], xn = '重量リスト (' + m.bkg + ').xlsx';
+    var zips = fs.filter(function (f) { return /^([A-Z]{4}\d{7}|PHOTO)\.zip$/.test(f.name); });
+    if (fs.filter(function (f) { return f.name === xn; }).length !== 1 || zips.length > 1 || fs.length !== 1 + zips.length || fs.some(function (f) { return !f.b64; })) {
+      return Promise.reject(new Error('添付が 重量リスト + 写真 zip ではありません — 送信しません'));
+    }
+    if (String(m.subject || '').indexOf('[搬入リスト＆写真送付_BKG#' + m.bkg + ']') < 0) return Promise.reject(new Error('件名の BKG と 添付の BKG が違います — 送信しません'));
+    var rcp = function (xs) { return xs.map(function (a) { return { emailAddress: { address: a } }; }); };
+    var J = function (method, path, body) {
+      return self._fetch(GRAPH + path, { method: method, headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body) }).then(function (r) {
+        if (r.status === 403) throw new Error('メールの権限がありません (403 · Mail.ReadWrite / Mail.Send)');
+        if (!r.ok && r.status !== 202) throw new Error(method + ' ' + path.split('/').slice(0, 4).join('/') + ' 失敗 (' + r.status + ')');
+        return r.status === 202 || r.status === 204 ? {} : r.json();
+      });
+    };
+    var draft = null;
+    var first = m.newMail ? J('POST', 'me/messages', { subject: m.subject, body: { contentType: 'HTML', content: '<html><body><div>' + m.html + '</div></body></html>' },
+      toRecipients: rcp(to), ccRecipients: rcp(cc), bccRecipients: [] }).then(function (d) { draft = d; })
+      : J('POST', 'me/messages/' + encodeURIComponent(m.replyToId) + '/createReplyAll', {}).then(function (d) {
+        draft = d;
+        var html = String((d.body || {}).content || ''), mine = '<div>' + m.html + '</div>';
+        html = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, function (x) { return x + mine; }) : mine + html;
+        return J('PATCH', 'me/messages/' + encodeURIComponent(d.id), { subject: m.subject, body: { contentType: 'HTML', content: html }, toRecipients: rcp(to), ccRecipients: rcp(cc), bccRecipients: [] });
+      });
+    var attach = function (f) {
+      var bytes = Math.floor(f.b64.length * 3 / 4);
+      if (bytes <= 3 * 1024 * 1024) return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments', { '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: f.b64 });
+      return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments/createUploadSession', { AttachmentItem: { attachmentType: 'file', name: f.name, size: bytes, contentType: f.type } }).then(function (us) {
+        var bin = atob(f.b64), u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        var CH = 4 * 1024 * 1024 - 320 * 1024, pos = 0;
+        var next = function () {
+          if (pos >= u8.length) return Promise.resolve();
+          var end = Math.min(pos + CH, u8.length);
+          return fetch(us.uploadUrl, { method: 'PUT', headers: { 'Content-Range': 'bytes ' + pos + '-' + (end - 1) + '/' + u8.length, 'Content-Type': 'application/octet-stream' }, body: u8.slice(pos, end) }).then(function (r) {
+            if (!r.ok) throw new Error('添付のアップロード失敗 (' + r.status + ')');
+            pos = end; return next();
+          });
+        };
+        return next();
+      });
+    };
+    return first.then(function () {
+      return fs.reduce(function (p, f) { return p.then(function () { return attach(f); }); }, Promise.resolve());
+    }).then(function () {
+      return Promise.all([J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '?$select=subject,toRecipients,ccRecipients,bccRecipients,internetMessageId,conversationId'),
+        J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments?$select=name,size,isInline,contentType')]);
+    }).then(function (r) {
+      var d = r[0], at = r[1].value || [];
+      var got = function (xs) { return (xs || []).map(addrOf).sort().join(','); };
+      if (d.subject !== m.subject) throw new Error('下書きの件名が違います — 送信しません（下書きは 下書き フォルダに残っています）');
+      if (got(d.toRecipients) !== to.slice().sort().join(',') || got(d.ccRecipients) !== cc.slice().sort().join(',') || (d.bccRecipients || []).length) {
+        throw new Error('下書きの宛先が確認窓と違います — 送信しません（下書きは 下書き フォルダに残っています）');
+      }
+      var names = at.filter(function (x) { return x.isInline !== true; }).map(function (x) { return x.name; }).sort();
+      var want = fs.map(function (f) { return f.name; }).sort();
+      if (names.join('|') !== want.join('|')) throw new Error('添付ファイルが ' + want.join(' + ') + ' ではありません（' + names.join(' / ') + '）— 送信しません（下書きは 下書き フォルダに残っています）');
+      if (m.conv && d.conversationId && d.conversationId !== m.conv) throw new Error('買い手との会話ではありません — 送信しません');
+      if (m.draftOnly) {
+        return J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '?$select=webLink').then(function (w) {
+          return { ok: true, draft: true, test: false, draft_id: draft.id, web_link: (w && w.webLink) || '', internet_message_id: d.internetMessageId || '', to: to, cc: cc };
+        });
+      }
+      return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/send', null).then(function () {
+        return { ok: true, test: test, internet_message_id: d.internetMessageId || '', to: to, cc: cc };
+      });
+    });
+  };
   /* v0.3.76 (R12Y37 · #380 ③): 写真 · 搬入票 の 1 ファイル (PHOTO_V2 の相対パス · GET だけ) → Uint8Array */
   Graph.prototype.customsFileBytes = function (rel) {
     return this._fetch(this._item(rel) + '/content').then(function (r) {

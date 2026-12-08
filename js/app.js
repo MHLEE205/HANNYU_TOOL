@@ -1164,6 +1164,7 @@ window.C01 = window.C01 || {};
     root.querySelectorAll('[data-plater]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.photoLater) C01.photoLater.open(el.getAttribute('data-plater')); }; });   /* v0.3.102 */
     root.querySelectorAll('[data-remind]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openRemind(el.getAttribute('data-remind')); }; });
     root.querySelectorAll('[data-csend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.open(el.getAttribute('data-csend'), el.hasAttribute('data-csend-off')); }; });   /* v0.3.63 */
+    root.querySelectorAll('[data-dsend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.domestic) C01.domestic.open(el.getAttribute('data-dsend'), el.hasAttribute('data-dsend-off')); }; });   /* v0.3.103 (R12Y132U2 · #470) */
     root.querySelectorAll('[data-customs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openCustoms(el.getAttribute('data-customs')); }; });
     root.querySelectorAll('[data-permit]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openPermit(el.getAttribute('data-permit')); }; });   /* v0.3.88 (R12Y67) */
     root.querySelectorAll('[data-permitck]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openPermitCheck(el.getAttribute('data-permitck')); }; });   /* v0.3.89 (R12Y68) */

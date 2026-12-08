@@ -265,7 +265,12 @@ C01.customs = (function () {
   function headerBtn(g) {
     if (!on()) return '';
     var a = api(), iv = g.iv, esc = a.esc;
-    if (domestic(iv)) return '<button class="c01-csend-dom" data-csend="' + esc(iv.iv_no) + '" data-csend-off="1" title="' + esc(DOM_TEXT) + '">国内販売（通関書類は買い手側）</button>';
+    if (domestic(iv)) {
+      /* v0.3.103 (R12Y132U2 · #470): エンジン meta.domestic_send (act) がある時 = 「搬入リスト・写真送付（国内販売）」 · 無い時 = 今までどおり 灰色 */
+      var dh = C01.domestic ? C01.domestic.headerBtn(g) : null;
+      if (dh) return dh;
+      return '<button class="c01-csend-dom" data-csend="' + esc(iv.iv_no) + '" data-csend-off="1" title="' + esc(DOM_TEXT) + '">国内販売（通関書類は買い手側）</button>';
+    }
     a.S.customsG = a.S.customsG || {};
     a.S.customsG[iv.iv_no] = g;
     var l = lastLive(iv), t = lastTest(iv);
