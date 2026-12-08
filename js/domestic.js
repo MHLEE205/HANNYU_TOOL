@@ -1,4 +1,4 @@
-/* ✦ Powered by LEENAI Automation System — 国内販売 搬入リスト・写真送付 (v0.3.103 · R12Y132U2 · 決定 #470 · エンジン v0.5.232 out_domestic_send · act_domestic_sent)
+/* ✦ Powered by LEENAI Automation System — 国内販売 搬入リスト・写真送付 (v0.3.103 · v0.3.104 送信 有効 · M3 40 · R12Y132U2 · 決定 #470 · エンジン v0.5.232 out_domestic_send · act_domestic_sent)
    - L インボイス (国内販売 · #218) の IV 見出し (通関書類送付 の場所) に 「搬入リスト・写真送付（国内販売）」 — 全台 自動OK / 確認済 の時 (Compass入力 と同じ条件)
    - 宛先 = エンジン domestic.json の 買い手の会話 (前に 搬入リスト を送った 同じ買い手 = prev_send · 無ければ 会話の買い手側) · 初めての買い手 = 宛先 空 (下書き だけ)
    - 添付 = 重量リスト ({BKG}).xlsx (この TOOL が作る 1 シート · 隠しシート · 名前の定義 · メモ · 文書のプロパティ 0) + 写真 zip ({CT}.zip / PHOTO.zip ·
@@ -96,6 +96,8 @@ C01.domestic = (function () {
   var SHEET = 'LOADING PLAN';
   function colName(i) { var s = ''; i += 1; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
   function numOk(v) { return typeof v === 'number' && isFinite(v); }
+  /* v0.3.104 (決定 #471): MEASUREMENT (M3) = 1 CT 40 · 合計 = CT 数 × 40 (si_excel.js · 今の手作りの重量リストと同じ) */
+  function m3Per() { var v = Number(cfg().m3PerCt); return v > 0 ? v : 40; }
   function xlsxRows(o) {
     var rows = [], wl = o.rows || [];
     rows.push([{ v: 'CONTAINER LOADING PLAN', s: 2 }]);
@@ -104,14 +106,14 @@ C01.domestic = (function () {
     rows.push([{ v: 'SHIPPING MARK :', s: 1 }, { v: o.mark || 'NO MARK' }]);
     rows.push([]);
     rows.push(X_HEAD.map(function (h) { return { v: h, s: 3 }; }));
-    var sum = { q: 0, n: 0, t: 0, g: 0 };
+    var sum = { q: 0, n: 0, t: 0, g: 0, m: 0 };
     wl.forEach(function (r, i) {
       var g = numOk(r.g_w) ? r.g_w : (numOk(r.n_w) && numOk(r.t_w) ? r.n_w + r.t_w : null);
-      if (numOk(r.bales)) sum.q += r.bales; if (numOk(r.n_w)) sum.n += r.n_w; if (numOk(r.t_w)) sum.t += r.t_w; if (numOk(g)) sum.g += g;
+      if (numOk(r.m3)) sum.m += r.m3; if (numOk(r.bales)) sum.q += r.bales; if (numOk(r.n_w)) sum.n += r.n_w; if (numOk(r.t_w)) sum.t += r.t_w; if (numOk(g)) sum.g += g;
       rows.push([{ v: i + 1, s: 4 }, { v: r.ct || '', s: 4 }, { v: r.seal || '', s: 4 }, { v: r.item || '', s: 4 }, { v: r.type || '', s: 4 }, { v: numOk(r.m3) ? r.m3 : '', s: 4 },
         { v: numOk(r.bales) ? r.bales : '', s: 5 }, { v: 'BALES', s: 4 }, { v: numOk(r.n_w) ? r.n_w : '', s: 5 }, { v: numOk(r.t_w) ? r.t_w : '', s: 5 }, { v: numOk(g) ? g : '', s: 5 }]);
     });
-    rows.push([{ v: 'TOTAL', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: sum.q, s: 6 }, { v: 'BALES', s: 3 }, { v: sum.n, s: 6 }, { v: sum.t, s: 6 }, { v: sum.g, s: 6 }]);
+    rows.push([{ v: 'TOTAL', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: sum.m, s: 6 }, { v: sum.q, s: 6 }, { v: 'BALES', s: 3 }, { v: sum.n, s: 6 }, { v: sum.t, s: 6 }, { v: sum.g, s: 6 }]);
     return rows;
   }
   function xlsx(o) {
@@ -192,6 +194,15 @@ C01.domestic = (function () {
       var all = alnum(text);
       var hitO = (o.others || []).filter(function (x) { var k = alnum(x); return k.length >= 5 && k !== alnum(o.bkg) && all.indexOf(k) >= 0; });
       if (hitO.length) why.push('Excel に ほかの IV · BKG の文字があります');
+      /* v0.3.104: M3 (F 列) = 行ごとに 40 · TOTAL = CT 数 × 40 · ほかの数字 0 */
+      if (o.rows) {
+        var fv = {}, rf = /<c r="F(\d+)"[^>]*><v>([^<]*)<\/v><\/c>/g, mf, nR = o.rows.length, per = m3Per(), want = {};
+        while ((mf = rf.exec(sh))) fv[mf[1]] = Number(mf[2]);
+        for (var ri = 0; ri < nR; ri++) want[7 + ri] = per;
+        want[7 + nR] = nR * per;
+        var fk = Object.keys(fv).sort().join('|'), wk = Object.keys(want).sort().join('|');
+        if (fk !== wk || Object.keys(want).some(function (k) { return fv[k] !== want[k]; })) why.push('Excel の MEASUREMENT (M3) が 1 CT ' + per + ' · 合計 ' + (nR * per) + ' ではありません');
+      }
     } catch (e) { why.push('Excel を読み直せません: ' + e.message); }
     return { ok: !why.length, why: why, text: text };
   }
@@ -363,7 +374,7 @@ C01.domestic = (function () {
       var n = function (k) { var y = v[k] != null ? v[k] : x.r[k]; return y === '' || y == null ? null : Number(y); };
       var nw = n('n_w'), tw = n('t_w');
       return { container_id: x.r.container_id, ct: v.ct || x.r.ct || '', seal: v.seal || x.r.seal || '', item: w.item || x.r.item || (st.iv.item || ''), type: w.type || '',
-        bales: n('bales'), n_w: nw, t_w: tw, g_w: numOk(nw) && numOk(tw) ? nw + tw : null, m3: null, st: x.st };
+        bales: n('bales'), n_w: nw, t_w: tw, g_w: numOk(nw) && numOk(tw) ? nw + tw : null, m3: m3Per(), st: x.st };
     });
   }
   /* 写真の一覧 (エンジンの photos/{IV}.json · コンテナの写真の種類だけ) */

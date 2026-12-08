@@ -8,6 +8,8 @@
  D6 처음 보는 매수처 (thread 없음) = To 빈칸 · 送信 막힘 · To 넣으면 下書き 됨
  D7 Excel 검사: 시트 2 · docProps · 다른 IV 글자 = 실패 · openpyxl = 1 시트 · 숨김 0 · 이름 정의 0 · 작성자 0 / 사진: PIL = 향 6 만 · GPS · 메모 0
  D8 source.js domesticSend (가짜 _fetch): 시험 = 나 1 명 · [test] 아님 = 거부 · 첨부 이름 틀림 = 거부 · 下書き 첨부 빠짐 = send 0 · 下書き 만 = 진짜 받는 사람 · send 0
+ v0.3.104 (R12Y132U4 · #471): sendTest false = D4 실제 송부 (매수처 To · CC · [test] 없음 · test false) · D7 M3 = 1 CT 40 · 합계 · 틀린 M3 = 검사 실패
+ D9 sendTest 를 true 로 되돌리면 = 「試験中」 · 送信 = [test] · D8b source.js 실제 = 받는 사람 그대로 · 첨부 틀림 거부 그대로
 사용: python tests/test_domestic_r12y132u2.py [--engine C:/LEENAI_C01_V2/engine]"""
 import argparse
 import base64
@@ -127,7 +129,7 @@ STUB = """([me, ours]) => {
   window.open = (u) => { window.__open.push(u); return null; };
   S.src.customsFileBytes = (rel) => fetch(S.src.fileUrl(rel)).then(r => { if (!r.ok) throw new Error('404'); return r.arrayBuffer(); }).then(b => new Uint8Array(b));
   S.src.domesticFind = () => Promise.resolve(null);
-  S.src.domesticSend = (m) => { window.__sent.push(m); return Promise.resolve({ok: true, test: !m.draftOnly, draft: !!m.draftOnly, to: m.draftOnly ? m.to : [me], cc: m.draftOnly ? m.cc : [], internet_message_id: '<x@' + ours + '>', web_link: m.draftOnly ? 'https://outlook.invalid/d' : ''}); };
+  S.src.domesticSend = (m) => { window.__sent.push(m); const t = C01.DOMESTIC.sendTest !== false && !m.draftOnly; return Promise.resolve({ok: true, test: t, draft: !!m.draftOnly, to: t ? [me] : m.to, cc: !t ? m.cc : [], internet_message_id: '<x@' + ours + '>', web_link: m.draftOnly ? 'https://outlook.invalid/d' : ''}); };
   C01.app.render();
 }"""
 
@@ -180,11 +182,11 @@ def main():
     sys.path.insert(0, a.engine)
     from engine.output import schema_check as SC  # noqa: E402
     tmp = Path(tempfile.mkdtemp(prefix="c01_r12y132u2_"))
-    roots = {k: (tmp / ("data_" + k), tmp / ("acts_" + k)) for k in ("on", "off", "unknown")}
+    roots = {k: (tmp / ("data_" + k), tmp / ("acts_" + k)) for k in ("on", "off", "unknown", "test")}
     preps = {}
     for k, (root, _) in roots.items():
         shutil.copytree(src, root)
-        preps[k] = prep(root, k)
+        preps[k] = prep(root, "on" if k == "test" else k)
     ct, dom = preps["on"]
     srvs = []
     try:
@@ -217,6 +219,9 @@ def main():
                and f"バンニング場所：{VAN}" in body and body.rstrip().endswith("✦ Powered by LEENAI Automation System"), body[:200])
             ok("D2 사진 계획 = 컨테이너 2 (서류 사진 1 뺌) · 放射線 1 · zip = {CT}.zip", plan["photos"] == 2 and plan["skip"]["kind"] == 1 and plan["rr"] == 1 and plan["zipName"] == ct + ".zip"
                and sorted(f["name"] for f in plan["files"]) == sorted([ct + "_01.jpg", ct + "_02.jpg", ct + "_RR_01.jpg"]), plan)
+            live = page.evaluate("() => [C01.DOMESTIC.sendTest, !!document.querySelector('#c01-modal [data-dtest]'), document.querySelector('#c01-modal [data-dgo]').textContent, document.querySelector('#c01-modal').textContent.indexOf('【実際に買い手へ送ります】') >= 0]")
+            ok("D2 sendTest false = 「【実際に買い手へ送ります】」 · 「送信（買い手へ）」 · 試験中 글 0 · 통관 sendTest 그대로 false", live == [False, False, "送信（買い手へ）", True]
+               and page.evaluate("() => C01.CUSTOMS.sendTest") is False, live)
             b0 = page.evaluate("() => [C01.domestic._blockers(false), C01.domestic._blockers(true)]")
             ok("D3 처음 = 막힘 0 (送信 · 下書き)", b0 == [[], []], b0)
             # ── D3 ──
@@ -250,15 +255,17 @@ def main():
                 return {names: m.files.map(f => f.name), subject: m.subject, to: m.to, cc: m.cc, draft: m.draftOnly, newMail: m.newMail, bkg: m.bkg,
                         zip: es.map(e => e.name), jchk: es.map(e => D._jpegCheck(e.data)), xchk: D._xlsxCheck(dec(x.b64), {bkg: m.bkg, rows: [{ct: '%s', seal: '%s', item: 'PAPER CORE', type: '45GP'}], others: []}),
                         xb64: x.b64, zb64: z.b64}; }""" % (ct, dom["ivs"][IV]["wl"][0]["seal"]))
-            ok("D4 첨부 = 重量リスト (BKG).xlsx + {CT}.zip · 새 메일 · 件名 [test]", sent["names"] == [f"重量リスト ({BKG}).xlsx", ct + ".zip"] and sent["newMail"] is True
-               and sent["subject"] == f"[test] [搬入リスト＆写真送付_BKG#{BKG}]RE: 成約 PAPER CORE 12月", sent["names"])
+            ok("D4 실제 送信 = 첨부 重量リスト (BKG).xlsx + {CT}.zip · 새 메일 · 件名 [test] 없음 · To 매수처 · CC 매수처 + 사내", sent["names"] == [f"重量リスト ({BKG}).xlsx", ct + ".zip"] and sent["newMail"] is True
+               and sent["subject"] == f"[搬入リスト＆写真送付_BKG#{BKG}]RE: 成約 PAPER CORE 12月" and sent["draft"] is not True and sent["to"] == [to]
+               and sent["cc"] == [x.strip() for x in cc.split(",")] and BOX in sent["cc"], [sent["names"], sent["subject"], len(sent["to"]), len(sent["cc"])])
             ok("D4 zip 안 = {CT}_01 · _02 · _RR_01 · 서류 사진 0", sorted(sent["zip"]) == sorted([ct + "_01.jpg", ct + "_02.jpg", ct + "_RR_01.jpg"]), sent["zip"])
             ok("D4 사진 EXIF = 향만 (검사 통과)", sent["jchk"] == ["", "", ""], sent["jchk"])
             ok("D4 Excel 검사 통과", sent["xchk"]["ok"], sent["xchk"])
             time.sleep(0.8)
             acts = [x for x in actions(roots["on"][1]) if x.get("action") == "domestic_sent"]
             errs = SC.check_obj(acts[0], "action") if acts else ["없음"]
-            ok("D4 _actions domestic_sent 1 · 엔진 스키마 오류 0 · test true · files 2", len(acts) == 1 and errs == [] and acts[0]["value"]["test"] is True and len(acts[0]["value"]["files"]) == 2
+            ok("D4 _actions domestic_sent 1 · 엔진 스키마 오류 0 · test false · draft false · files 2", len(acts) == 1 and errs == [] and acts[0]["value"]["test"] is False
+               and acts[0]["value"].get("draft") is not True and len(acts[0]["value"]["files"]) == 2
                and acts[0]["iv"] == IV, errs)
             # ── D7 (파이썬 쪽) ──
             from openpyxl import load_workbook  # noqa: E402
@@ -268,6 +275,17 @@ def main():
             vals = [c.value for row in wb.worksheets[0].iter_rows() for c in row if c.value is not None]
             ok("D7 openpyxl = 시트 1 · 숨김 0 · 이름 정의 0 · 문서 속성 (docProps) 0 · BKG · CT · 합계", len(wb.worksheets) == 1 and wb.worksheets[0].sheet_state == "visible" and not list(wb.defined_names)
                and not [n for n in zipfile.ZipFile(io.BytesIO(xb)).namelist() if "docProps" in n] and BKG in vals and ct in vals and 22200 in vals and "TOTAL" in vals, [len(wb.worksheets), wb.properties.creator])
+            ws = wb.worksheets[0]
+            m3 = [ws["F6"].value, ws["F7"].value, ws["A8"].value, ws["F8"].value]
+            ok("D7 M3 = 머리 MEASUREMENT (M3) · CT 줄 40 · TOTAL 40 (1 대 × 40)", m3 == ["MEASUREMENT (M3)", 40, "TOTAL", 40], m3)
+            m3b = page.evaluate("""([bkg]) => { const D = C01.domestic, r = (n) => Array.from({length: n}, (_, i) => ({ct: 'TSTU00000' + i, seal: 'S' + i, item: 'X', type: '45GP', bales: 1, n_w: 1, t_w: 1, m3: 40}));
+                const x3 = D._xlsx({bkg: bkg, rows: r(3)}), z = D._readZip(x3), sh = new TextDecoder().decode(z.filter(e => e.name === 'xl/worksheets/sheet1.xml')[0].data);
+                const tam = (from, to) => C01.zipStore(z.map(e => ({name: e.name, data: e.name === 'xl/worksheets/sheet1.xml' ? new TextEncoder().encode(sh.replace(from, to)) : e.data})));
+                return [D._xlsxCheck(x3, {bkg: bkg, rows: r(3)}).ok, (sh.match(/<c r="F10"[^>]*><v>([^<]*)<\\/v>/) || [])[1],
+                        D._xlsxCheck(tam('<c r="F8" s="4"><v>40</v>', '<c r="F8" s="4"><v>41</v>'), {bkg: bkg, rows: r(3)}).ok,
+                        D._xlsxCheck(tam('<c r="F10" s="6"><v>120</v>', '<c r="F10" s="6"><v>80</v>'), {bkg: bkg, rows: r(3)}).ok,
+                        D._xlsxCheck(D._xlsx({bkg: bkg, rows: r(3).map(x => Object.assign({}, x, {m3: null}))}), {bkg: bkg, rows: r(3)}).ok]; }""", [BKG])
+            ok("D7 M3 3 대 = 합계 120 · 검사 통과 / 한 줄 41 · 합계 80 · M3 빈칸 = 검사 실패", m3b == [True, "120", False, False, False], m3b)
             zf = zipfile.ZipFile(io.BytesIO(base64.b64decode(sent["zb64"])))
             im = Image.open(io.BytesIO(zf.read(ct + "_01.jpg")))
             im.load()
@@ -289,7 +307,7 @@ def main():
             # ── D5 ──
             page.evaluate("C01.app.render()")
             hd3 = page.locator(f"tbody[data-iv='{IV}'] .c01-ivhead").inner_text()
-            ok("D5 시험 송부 = 머리 「送付済」 아님 (시험 · 下書き 은 셈 밖)", "搬入リスト送付済" not in hd3, hd3)
+            ok("D5 실제 송부 뒤 = 머리 「✓ 搬入リスト送付済」 (반영 대기)", "✓ 搬入リスト送付済" in hd3, hd3)
             page.evaluate("""([iv, ours]) => { const S = C01.app._api().S; S.mine = (S.mine || []).concat([{action: {action_id: 'ds-live-1', action: 'domestic_sent', iv: iv, by: 'tst-me@' + ours,
                 at: '2026-12-08T13:00:00+09:00', value: {test: false, draft: false, to: [], cc: [], files: []}}, pending: true}]); C01.app.render(); }""", [IV, OURS])
             hd4 = page.locator(f"tbody[data-iv='{IV}'] .c01-ivhead").inner_text()
@@ -333,13 +351,35 @@ def main():
                 const d = await run(base, {drop: true});
                 const e = await run(Object.assign({}, base, {draftOnly: true, subject: '[搬入リスト＆写真送付_BKG#' + bkg + ']RE: x'}));
                 const f = await run(Object.assign({}, base, {subject: '[test] [搬入リスト＆写真送付_BKG#OTHER]RE: x'}));
-                return {a: [a.r && a.r.to, a.r && a.r.cc, a.log.sends, a.log.atts], b: b.e || 'sent', c: c.e || 'sent', d: [d.e || 'sent', d.log.sends], e: [e.r && e.r.to, e.r && e.r.web_link, e.log.sends], f: f.e || 'sent'}; }""",
+                return {a: [a.r && a.r.to, a.r && a.r.cc, a.log.sends, a.log.atts], b: b.e || 'sent', c: c.e || 'sent', d: [d.e || 'sent', d.log.sends], e: [e.r && e.r.to, e.r && e.r.web_link, e.log.sends], f: f.e || 'sent',
+                        g: (await (async () => { C01.DOMESTIC.sendTest = false; const live = Object.assign({}, base, {subject: '[搬入リスト＆写真送付_BKG#' + bkg + ']RE: x'});
+                          const g = await run(live), h = await run(Object.assign({}, live, {files: files.concat([{name: 'other.pdf', b64: 'QUJD', type: 'x'}])})),
+                                i = await run(Object.assign({}, live, {subject: '[搬入リスト＆写真送付_BKG#OTHER]RE: x'}));
+                          return {to: !!g.r && JSON.stringify(g.r.to) === JSON.stringify(base.to), cc: !!g.r && JSON.stringify(g.r.cc) === JSON.stringify(base.cc), test: g.r && g.r.test, sends: g.log.sends,
+                                  subj: g.log.draft && g.log.draft.subject, h: [h.e || 'sent', h.log.sends], i: [i.e || 'sent', i.log.sends]}; })())}; }""",
                              [ME, BKG, ct])
             ok("D8 시험 送信 = 나 1 명 · CC 0 · send 1 · 첨부 2", r8["a"][0] == [ME] and r8["a"][1] == [] and r8["a"][2] == 1 and len(r8["a"][3]) == 2, r8["a"])
             ok("D8 시험인데 [test] 없음 = 거부 · 첨부 이름 틀림 = 거부 · BKG 다름 = 거부", "試験モード" in r8["b"] and "添付が" in r8["c"] and "BKG" in r8["f"], [r8["b"], r8["c"], r8["f"]])
             ok("D8 下書き 첨부 빠짐 = send 0", "添付ファイル" in r8["d"][0] and r8["d"][1] == 0, r8["d"])
             ok("D8 下書き 만 = 진짜 받는 사람 · webLink · send 0", r8["e"][0] == ["ta@buyer.example.invalid"] and r8["e"][1] == "https://outlook.invalid/w" and r8["e"][2] == 0, r8["e"])
+            g8 = r8["g"]
+            ok("D8b 실제 (sendTest false) = 받는 사람 그대로 To · CC · test false · send 1 · 件名 [test] 없음", g8["to"] is True and g8["cc"] is True and g8["test"] is False and g8["sends"] == 1
+               and not str(g8["subj"]).startswith("[test]"), {k: g8[k] for k in ("to", "cc", "test", "sends")})
+            ok("D8b 실제여도 첨부 틀림 · BKG 다름 = 거부 · send 0", "添付が" in g8["h"][0] and g8["h"][1] == 0 and "BKG" in g8["i"][0] and g8["i"][1] == 0, [g8["h"], g8["i"]])
             pu.close()
+            # ── D9 sendTest 를 true 로 되돌림 = 시험 모드 그대로 동작 ──
+            pt = open_page(br, ports["test"])
+            pt.evaluate("() => { C01.DOMESTIC.sendTest = true; }")
+            opened(pt)
+            t9 = pt.evaluate("() => [!!document.querySelector('#c01-modal [data-dtest]'), document.querySelector('#c01-modal [data-dgo]').textContent]")
+            pt.click("#c01-modal [data-dgo]")
+            pt.wait_for_function("() => window.__sent.length === 1", timeout=20000)
+            s9 = pt.evaluate("() => window.__sent[0].subject")
+            time.sleep(0.8)
+            a9 = [x for x in actions(roots["test"][1]) if x.get("action") == "domestic_sent"]
+            ok("D9 sendTest true = 「試験中」 · 「送信（試験 · 自分だけ）」 · 件名 [test] · 기록 test true", t9 == [True, "送信（試験 · 自分だけ）"] and s9.startswith("[test] ")
+               and len(a9) == 1 and a9[0]["value"]["test"] is True, [t9, s9[:8], len(a9)])
+            pt.close()
             br.close()
         errs = [e for e in RES["console_errors"] if "favicon" not in e and "404" not in e and not ("Failed to load resource" in e)]
         ok("콘솔 오류 0", not errs, errs[:3])
