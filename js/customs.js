@@ -637,7 +637,8 @@ C01.customs = (function () {
     /* v0.3.68 (R12Y7 · #367 Part 2): customs_s1.json = エンジンの meta.customs_s1 がある時だけ読む (会社のメールボックスの ① · 最近の宛先) */
     var pS1 = a.S.meta && a.S.meta.customs_s1 ? src.getJson(String(a.S.meta.customs_s1)).then(function (x) { a.S.customsS1 = x; }, function () { a.S.customsS1 = a.S.customsS1 || null; }) : Promise.resolve();
     /* v0.3.76 (R12Y37 · #380 ①): customs_broker_req.json = エンジンの meta.customs_broker_req がある時だけ読む (無い = 案内なし · 今までどおり) */
-    var pReq = a.S.customsReq === undefined && a.S.meta && a.S.meta.customs_broker_req ? src.getJson(String(a.S.meta.customs_broker_req)).then(function (x) { a.S.customsReq = x; }, function () { a.S.customsReq = null; }) : Promise.resolve();
+    /* v0.3.107 (R12Y137U3 · #478): 表は 共通マスター (⚙ マスター設定 · 通関業者) から エンジンが 次の周期で 作り直す → 確認窓を開くたびに 読み直す (読めない = 前の表のまま) */
+    var pReq = a.S.meta && a.S.meta.customs_broker_req ? src.getJson(String(a.S.meta.customs_broker_req)).then(function (x) { a.S.customsReq = x; }, function () { if (a.S.customsReq === undefined) a.S.customsReq = null; }) : Promise.resolve();
     /* v0.3.76 (#380 ③): 写真 · 搬入票 の一覧 (_data/photos/{IV}.json · 枚数 · 大きさ) — リンク送付の時だけ使う */
     /* v0.3.84 (R12Y59 · #404): COMPASS の 乙仲 (道を決める前に読む) */
     var pBc = graphOk ? brokerCompass(ivNo).then(function (x) { if (st && st.iv === ivNo) st.bc = x; }) : Promise.resolve();
@@ -802,7 +803,18 @@ C01.customs = (function () {
     ex.sort(function (p, q) { return (p === 'PHOTO' ? 0 : 1) - (q === 'PHOTO' ? 0 : 1); });
     return { on: true, extra: ex, brokers: br, unknown: unk, six: six };
   }
-  function reqNow() { return st && st.route ? reqOf(recips()) : { on: false, extra: [], brokers: [], unknown: [], six: [] }; }
+  /* v0.3.107 (R12Y137U3 · 12/08 写真後送 IV で 「zip の名前 · 中身が違います」 → リンクなし 下書き): 写真後送 の IV = 今回は 写真 を送らない →
+     追加書類から PHOTO を外す (搬入票 が要る業者 = 搬入票 だけ リンク · 写真だけの業者 = リンクも 黄色 も なし · 本文に 「写真は入手次第」) ·
+     表の値 (PHOTO を含む) は extra_table に残す */
+  function reqNow() {
+    if (!st || !st.route) return { on: false, extra: [], brokers: [], unknown: [], six: [] };
+    var rq = reqOf(recips());
+    if (rq.on && later(st) && rq.extra.indexOf('PHOTO') >= 0) {
+      rq.extra_table = rq.extra.slice();
+      rq.extra = rq.extra.filter(function (k) { return k !== 'PHOTO'; });
+    }
+    return rq;
+  }
   /* ── v0.3.95 (R12Y84U12 · #445): S/I Excel — 'on' = 表の si_excel の港 × IV の POL の時 いつも添付 · 'off' = 付けない ──
      sixNow() = null (付けない) | { ok: true, name, b64, bytes } | { ok: false, why } (PDF だけ + 黄色)。同じ PDF (st.d03) の間は 1 回だけ作る */
   function sixCfg() { return C01.CUSTOMS && C01.CUSTOMS.siExcel === 'on' ? 'on' : 'off'; }

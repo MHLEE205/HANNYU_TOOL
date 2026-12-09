@@ -53,7 +53,7 @@ def q2():
     ok("Q2 단추 = loadPh 다시 · 실패 표시 지움 · 다시 그림", "loadPh(ivNo).then(function () { if (st && st.iv === ivNo) { st.shareFail = ''; draw(); } })" in s)
     ok("Q2 처음 읽기도 같은 loadPh", "var pPh = shareCfg() !== 'off' ? loadPh(ivNo) : Promise.resolve();" in s)
     v = (TOOL / "js" / "config.js").read_text(encoding="utf-8")
-    ok("판 0.3.106", "version: '0.3.106'" in v)
+    ok("판 0.3.107", "version: '0.3.107'" in v)
 
 
 def main():

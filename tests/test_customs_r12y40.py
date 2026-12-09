@@ -187,7 +187,7 @@ def main():
             page.route("https://orgde512c6f.crm7.dynamics.com/**", dvx)
             page.goto(f"http://127.0.0.1:{port}/")
             page.wait_for_selector("#ln-splash", timeout=20000)
-            ok("탭 제목 v0.3.79", page.title() == "LEENAI C-01 搬入票 v0.3.106", page.title())
+            ok("탭 제목 v0.3.79", page.title() == "LEENAI C-01 搬入票 v0.3.107", page.title())
             ok("설정: shareLink on · sendTest false · shareTimeoutSec 180", page.evaluate("C01.CUSTOMS.shareLink === 'on' && C01.CUSTOMS.sendTest === false && C01.CUSTOMS.shareTimeoutSec === 180"))
             page.evaluate(TGR.STUB, staff)
             page.evaluate(f"C01.CUSTOMS.d03Url = '/__d03fake.html'; C01.CUSTOMS.ourDomain = '{OURS}'; localStorage.setItem('c01_ports', JSON.stringify({{port: 'all', ports: []}}));")
@@ -362,6 +362,35 @@ def main():
                and cd[0]["value"].get("share_test") is True and cd[0]["value"].get("test") is False, [to, P.get("subject"), dlg[n_d:]])
             close(); clean()
             page.evaluate("C01.CUSTOMS.shareLink = 'on'; C01.app._api().S.me.admin = false")
+            # L10 · L11 (v0.3.107 · R12Y137U3): 写真後送 IV = 写真 zip 을 만들지 않음 (12/08 「zip の名前 · 中身が違います」 → 링크 없이 下書き 이었음)
+            page.evaluate("() => { window.__ivLater0 = C01.photoLater.ivLater; C01.photoLater.ivLater = function () { return true; }; }")
+            page.evaluate("(x) => { C01.app._api().S.customsReq = x; }", dict(REQ, domains={"broker.invalid": {"broker": "テスト倉庫", "extra": ["PHOTO"]}}))
+            openw(); ready()
+            rq10 = page.evaluate("C01.customs._req()")
+            ok("L10 写真後送 · 写真だけの業者 = 追加 0 (표 값 PHOTO 는 extra_table) · 노랑 0 · 링크 안내 0 · 送信 파랑",
+               rq10["extra"] == [] and rq10.get("extra_table") == ["PHOTO"] and page.locator("[data-creq]").count() == 0 and page.evaluate("C01.customs._shareOn()") is False
+               and "c01-btn-pri" in (page.get_attribute("[data-csendgo]", "class") or ""), [rq10, page.evaluate("C01.customs._sendBlockers()")])
+            page.click("[data-cdraftgo]")
+            page.wait_for_selector("[data-cdraftok]", timeout=30000)
+            cd = actions("customs_draft")
+            P = mail.patch or {}
+            ok("L10 下書き = 올림 0 · 오류 기록 0 · 본문 「写真は入手次第送付いたします。」 · photo_later true · share_error 없음",
+               len(share.sessions) == 0 and not actions("customs_share_error") and "写真は入手次第送付いたします。" in P.get("body", {}).get("content", "")
+               and len(cd) == 1 and cd[0]["value"].get("photo_later") is True and not cd[0]["value"].get("share_error") and mail.sends == 0, [share.sessions, cd[:1]])
+            close(); clean()
+            page.evaluate("(x) => { C01.app._api().S.customsReq = x; }", REQ)
+            openw(); ready()
+            rq11 = page.evaluate("C01.customs._req()")
+            sf11 = page.evaluate("C01.customs._shareFiles()")
+            ok("L11 写真後送 · 写真・搬入票 の業者 = 搬入票 만 링크 (사진 0)", rq11["extra"] == ["搬入票"] and sf11["needPhoto"] is False and sf11["needDocs"] is True
+               and not sf11["photos"] and page.evaluate("C01.customs._shareOn()") is True, [rq11, {k: v for k, v in sf11.items() if k not in ("docs", "photos")}])
+            page.click("[data-cdraftgo]")
+            page.wait_for_selector("[data-cdraftok]", timeout=30000)
+            cd = actions("customs_draft")
+            ok("L11 下書き = 搬入票.zip 1 개만 올림 · 오류 0 · photo_later true", len(share.sessions) == 1 and share.sessions[0].endswith("/搬入票.zip")
+               and not actions("customs_share_error") and len(cd) == 1 and cd[0]["value"].get("photo_later") is True and not cd[0]["value"].get("share_error"), [share.sessions, cd[:1]])
+            close(); clean()
+            page.evaluate("() => { C01.photoLater.ivLater = window.__ivLater0; }")
             # W1~W6 宛先
             page.evaluate("(x) => { C01.app._api().S.customsReq = x; }", dict(REQ, domains={"broker.invalid": {"broker": "LOTOS", "extra": []}}))
             exp = {"W1": ([BR_A], [BR_B, ST_B], "reply_all"), "W2": ([BR_A], [BR_B, RCP], "ours_last"), "W3": ([BR_A], [BR_B, ST_B], "prev_ext"),
