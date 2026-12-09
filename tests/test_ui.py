@@ -2142,7 +2142,8 @@ def r9f_ask_checks(page, root, shots):
     bb = btn.bounding_box()
     ok("R9F 버튼 = 창 안 (1880×1000 · 스크롤 없이)", bb["y"] + bb["height"] <= 1000, bb)
     n_in = page.evaluate("() => [document.querySelectorAll('#ask-in').length, document.querySelectorAll('#c01-main textarea').length, document.querySelectorAll('[aria-label=\"AI への質問\"]').length]")
-    ok("R9F 질문 입력 칸 = 1개 (드로어 안 · textarea 0 · 아래쪽 입력 0)", n_in == [1, 0, 1] and page.locator("#ask-foot input").count() == 0
+    ok("R9F 질문 입력 칸 = 1개 (드로어 안 · textarea = 그 칸 1개 (v0.3.105 여러 줄) · 아래쪽 입력 0)", n_in == [1, 1, 1] and page.locator("#ask-foot input").count() == 0
+       and page.evaluate("() => document.querySelector('#c01-main textarea').id") == "ask-in"
        and page.locator("#ask-box #ask-in").count() == 1, n_in)
     geo = page.evaluate("""() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().toJSON() : null; };
         return { dr: r('#ask-box'), orig: r('.c01-orig'), form: r('.c01-form'), ov: [...document.querySelectorAll('.c01-overlay')].filter(e => e.offsetParent).length }; }""")
@@ -4701,11 +4702,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.104", page.title() == "LEENAI C-01 搬入票 v0.3.104", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.105", page.title() == "LEENAI C-01 搬入票 v0.3.105", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.104" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.105" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),

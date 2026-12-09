@@ -1167,6 +1167,7 @@ window.C01 = window.C01 || {};
     root.querySelectorAll('[data-dsend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.domestic) C01.domestic.open(el.getAttribute('data-dsend'), el.hasAttribute('data-dsend-off')); }; });   /* v0.3.103 (R12Y132U2 · #470) */
     root.querySelectorAll('[data-customs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openCustoms(el.getAttribute('data-customs')); }; });
     root.querySelectorAll('[data-permit]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openPermit(el.getAttribute('data-permit')); }; });   /* v0.3.88 (R12Y67) */
+    root.querySelectorAll('[data-csdocs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openSentDocs(el.getAttribute('data-csdocs')); }; });   /* v0.3.105 (R12Y137U1) */
     root.querySelectorAll('[data-permitck]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openPermitCheck(el.getAttribute('data-permitck')); }; });   /* v0.3.89 (R12Y68) */
     root.querySelectorAll('[data-otherct]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openOtherCts(el.getAttribute('data-otherct')); }; });
     root.querySelectorAll('[data-same]').forEach(function (el) {
@@ -5148,7 +5149,7 @@ window.C01 = window.C01 || {};
         }).join('') + '<span class="t2">押すと この画面の今のボタンと同じ (記録 · 元に戻す)</span></div>' : '') + propBox(a, r, q) + (nBtn ? '' : reqBox(a, r)) + fbBox(a, r) + '</div>';
     }).join('') + '</div>';
     h += '<div class="c01-askdr-f"><div class="c01-ask-quick">' + ASK_QUICK.map(function (t, i) { return '<button class="c01-chip" data-askq="' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>';
-    h += '<div class="c01-ask-in"><input id="ask-in" placeholder="質問を入力 (日本語 · 한국어)" value="' + esc(S.askDraft[k] || '') + '" aria-label="AI への質問">' +
+    h += '<div class="c01-ask-in"><textarea id="ask-in" rows="2" placeholder="質問を入力 (日本語 · 한국어) — Enter で送信 · Shift+Enter で改行" aria-label="AI への質問">' + esc(S.askDraft[k] || '') + '</textarea>' +
       '<button id="ask-send" class="c01-btn-ghost2">送信</button></div></div></aside>';
     return h;
   }
@@ -5201,6 +5202,46 @@ window.C01 = window.C01 || {};
       toast('送信できませんでした: ' + e.message, 'error'); render();
     });
   }
+  /* v0.3.105 (R12Y137U1 · 職員の要望): AI 相談の入力欄 = 複数行 (2〜6 行 · 自動の高さ · 長い文は折り返し) ·
+     Enter = 送信 · Shift+Enter = 改行 · 日本語 / 한국어 の変換中の Enter は送らない (isComposing · keyCode 229) ·
+     ほかの所を押した後 · 描き直しの後も カーソルの位置は そのまま (S.askCaret · 下書き askDraft · gDraft は今まで通り) */
+  function askInFit(el) {
+    if (!el) return;
+    var cs = window.getComputedStyle(el), f = function (x) { return parseFloat(cs[x]) || 0; };
+    var lh = f('lineHeight') || 18, bd = f('borderTopWidth') + f('borderBottomWidth'), pad = f('paddingTop') + f('paddingBottom');   /* CSS = border-box */
+    el.style.height = 'auto';
+    var want = el.scrollHeight + bd, lo = lh * 2 + pad + bd, hi = lh * 6 + pad + bd;
+    el.style.height = Math.ceil(Math.min(Math.max(want, lo), hi)) + 'px';
+    el.style.overflowY = want > hi + 1 ? 'auto' : 'hidden';
+  }
+  function askInBind(el, key, onInput, onSend, getDraft) {
+    S.askCaret = S.askCaret || {};
+    var save = function () { S.askCaret[key] = [el.selectionStart, el.selectionEnd]; };
+    var put = function () {
+      var c = S.askCaret[key], n = el.value.length;
+      if (c && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(Math.min(c[0], n), Math.min(c[1], n)); } catch (e) { /* なし */ } }
+    };
+    el.oninput = function () { onInput(); save(); askInFit(el); };
+    el.onkeyup = save;
+    el.onmouseup = save;
+    el.onselect = save;
+    el.onblur = save;
+    el.onfocus = function () { if (!S.askMouse) put(); };          /* マウスで押した = 押した所 (ブラウザ) · キーボード · 描き直し = 前の位置 */
+    el.onmousedown = function () { S.askMouse = true; setTimeout(function () { S.askMouse = false; }, 0); };
+    el.onkeydown = function (ev) {
+      if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;    /* Shift+Enter = 改行 · 変換中 = 送らない */
+      ev.preventDefault();
+      S.askCaret[key] = [0, 0];
+      onSend();
+      askInSent(el, getDraft);
+    };
+    askInFit(el);
+    if (document.activeElement === el) put();
+  }
+  /* 送った後 = 下書きが空なら 欄も空に (描き直しで 同じ HTML = 欄が差し替わらない時も) */
+  function askInSent(el, getDraft) {
+    if (el && getDraft && !getDraft()) { el.value = ''; askInFit(el); }
+  }
   function askBind(q) {
     var box = $('ask-box');
     if (!box) return;
@@ -5210,10 +5251,9 @@ window.C01 = window.C01 || {};
     if (lg && S.askLogN !== k + '#' + n) { S.askLogN = k + '#' + n; lg.scrollTop = lg.scrollHeight; }   /* 新しい質問 · 答え · カード替え = 一番下へ */
     var inp = $('ask-in');
     if (inp) {
-      inp.oninput = function () { S.askDraft[k] = inp.value; };
-      inp.onkeydown = function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); askSend(q, inp.value); } };
+      askInBind(inp, 'c:' + k, function () { S.askDraft[k] = inp.value; }, function () { askSend(q, inp.value); }, function () { return S.askDraft[k]; });
     }
-    if ($('ask-send')) $('ask-send').onclick = function () { askSend(q, inp && inp.value); };
+    if ($('ask-send')) $('ask-send').onclick = function () { askSend(q, inp && inp.value); askInSent(inp, function () { return S.askDraft[k]; }); };
     box.querySelectorAll('[data-askq]').forEach(function (el) { el.onclick = function () { askSend(q, ASK_QUICK[+el.getAttribute('data-askq')]); }; });
     propBind(box, q);                                              /* v0.3.46 (R9X Part 0 · 2) */
     fixBind(box, q);                                               /* v0.3.57 (R11F) */
@@ -5344,7 +5384,7 @@ window.C01 = window.C01 || {};
         (r.approval_request ? '<div class="c01-ask-apr">管理者の承認依頼として記録しました: ' + esc(r.approval_request) + '</div>' : '') + impBox(a, r) + propBox(a, r, null) + (r.improve || propList(r).length ? '' : reqBox(a, r)) + fbBox(a, r) + '</div>';
     }).join('') + '</div>';
     h += '<div class="c01-askdr-f"><div class="c01-ask-quick">' + GASK_QUICK.map(function (t, i) { return '<button class="c01-chip" data-gaskq="' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>';
-    h += '<div class="c01-ask-in"><input id="gask-in" placeholder="質問を入力 (日本語 · 한국어)" value="' + esc(S.gDraft || '') + '" aria-label="AI への質問（全体）">' +
+    h += '<div class="c01-ask-in"><textarea id="gask-in" rows="2" placeholder="質問を入力 (日本語 · 한국어) — Enter で送信 · Shift+Enter で改行" aria-label="AI への質問（全体）">' + esc(S.gDraft || '') + '</textarea>' +
       '<button id="gask-send" class="c01-btn-ghost2">送信</button></div><p class="c01-powered">✦ Powered by LEENAI Automation System</p></div></aside>';
     return h;
   }
@@ -5395,11 +5435,10 @@ window.C01 = window.C01 || {};
     if (lg && S.gLogN !== n) { S.gLogN = n; lg.scrollTop = S.gTab === 'reqs' ? 0 : lg.scrollHeight; }
     var inp = $('gask-in');
     if (inp) {
-      inp.oninput = function () { S.gDraft = inp.value; };
-      inp.onkeydown = function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); gaskSend(inp.value); } };
+      askInBind(inp, 'g', function () { S.gDraft = inp.value; }, function () { gaskSend(inp.value); }, function () { return S.gDraft; });
     }
-    if ($('gask-send')) $('gask-send').onclick = function () { gaskSend(inp && inp.value); };
-    box.querySelectorAll('[data-gaskq]').forEach(function (el) { el.onclick = function () { S.gDraft = GASK_QUICK[+el.getAttribute('data-gaskq')] + ' : '; render(); var i2 = $('gask-in'); if (i2) i2.focus(); }; });
+    if ($('gask-send')) $('gask-send').onclick = function () { gaskSend(inp && inp.value); askInSent(inp, function () { return S.gDraft; }); };
+    box.querySelectorAll('[data-gaskq]').forEach(function (el) { el.onclick = function () { S.gDraft = GASK_QUICK[+el.getAttribute('data-gaskq')] + ' : '; S.askCaret = S.askCaret || {}; S.askCaret.g = [S.gDraft.length, S.gDraft.length]; render(); var i2 = $('gask-in'); if (i2) i2.focus(); }; });
     box.querySelectorAll('[data-impsend]').forEach(function (el) { el.onclick = function () { impSend(el.getAttribute('data-impsend')); }; });
     propBind(box, null);                                           /* v0.3.46 (R9X Part 0 · 2) */
     fixBind(box, null);                                            /* v0.3.57 (R11F): 急ぎで依頼 · 改善依頼（一般） */
@@ -5555,7 +5594,13 @@ window.C01 = window.C01 || {};
   }
   function busy() { return typingNow() || unsavedNow(); }
   function tick() {
-    return Promise.all([poll(), loadAll().catch(function () {})]).then(function () {
+    /* v0.3.105 (R12Y137U1): 前の更新がまだ終わっていない (混雑で自動やり直し中など) = 同時には読まない · 終わったら もう 1 回だけ (変更を取りこぼさない) ·
+       2 分を超えて終わらない更新 (通信が止まった) は 待たずに 新しく始める */
+    if (S.ticking && Date.now() - S.ticking < 120000) { S.tickAgain = true; return S.tickWait || Promise.resolve(); }
+    S.ticking = Date.now();
+    S.tickAgain = false;
+    var end = function () { S.ticking = 0; if (S.tickAgain) { S.tickAgain = false; return tick(); } };
+    S.tickWait = Promise.all([poll(), loadAll().catch(function () {})]).then(function () {
       var sg = dataSig();
       if (sg !== S.sig) { S.sig = sg; S.dirty = true; }
       updateStamp();
@@ -5563,8 +5608,22 @@ window.C01 = window.C01 || {};
       if (!S.dirty) return;                      /* 変わっていない = 描き直さない */
       if (busy()) { S.held = (S.held || 0) + 1; return; }    /* 入力中 = 後で */
       render({ auto: true });
-    });
+    }).then(end, end);
+    return S.tickWait;
   }
+  /* v0.3.105 (R12Y137U1): SharePoint が混雑 (429 · 503) で 自動でやり直している間の 帯 (source.js の c01-busy) */
+  window.addEventListener('c01-busy', function (ev) {
+    var on = !!(ev && ev.detail && ev.detail.on), el = $('c01-busy');
+    if (!el && on) {
+      el = document.createElement('div');
+      el.id = 'c01-busy';
+      el.className = 'c01-busy';
+      el.setAttribute('role', 'status');
+      el.textContent = '一時的に混雑しています。自動で再読み込みします';
+      document.body.appendChild(el);
+    }
+    if (el) el.hidden = !on;
+  });
   document.addEventListener('focusout', function () {
     setTimeout(function () { if (S.dirty && S.jik && !busy()) render({ auto: true }); }, 0);
   });
@@ -5623,7 +5682,10 @@ window.C01 = window.C01 || {};
       S.timer = setInterval(tick, C01.SOURCE.pollMs);
       if (C01.clearance && graphMode()) C01.clearance.start();          /* v0.3.83 (R12Y55 · #401): 通関依頼済 の記録 (開いた時 · 10 分ごと · エンジン meta.clearance がある時だけ) */
     }).catch(function (e) {
-      $('c01-main').innerHTML = '<div class="c01-fatal"><b>データを読めませんでした</b><p>' + esc(e.message) + '</p><p>_data フォルダ (jikkyou.json · queue.json) があるフォルダを選んでください。</p></div>';
+      /* v0.3.105 (R12Y137U1): 「フォルダを選んでください」 = ローカルのフォルダで開いた時だけ (SharePoint = 混雑で 3 回やり直しても だめな時 · 再読み込みの案内) */
+      var local = !(C01.sources && C01.sources.Graph && src instanceof C01.sources.Graph);
+      $('c01-main').innerHTML = '<div class="c01-fatal"><b>データを読めませんでした</b><p>' + esc(e.message) + '</p><p>' +
+        (local ? '_data フォルダ (jikkyou.json · queue.json) があるフォルダを選んでください。' : 'しばらく待ってから ページを再読み込みしてください。') + '</p></div>';
     });
   }
   /* v0.3.63 (決定 #359): 通関書類送付 (js/customs.js) が使う内部の関数 — 画面の部品 · 記録の書き方は 他のボタンと同じ */

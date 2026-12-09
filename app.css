@@ -491,7 +491,13 @@ button.st-wait.c01-candbtn { background: none; border: 1px dashed var(--warn, #c
 .c01-askdr-h .c01-trialtag { align-self: flex-start; }
 .c01-askdr .c01-ask-log { flex: 1 1 auto; max-height: none; margin: 0; padding: 10px 12px; align-content: start; }
 .c01-askdr-f { padding: 8px 12px 12px; border-top: 1px solid var(--border); }
-.c01-askdr .c01-ask-in input { font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--read); color: var(--text); }
+.c01-askdr .c01-ask-in input, .c01-askdr .c01-ask-in textarea { font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--read); color: var(--text); }
+/* v0.3.105 (R12Y137U1): AI 相談の入力欄 = 複数行 (2〜6 行 · 高さは JS askInFit) · 送信ボタンは下にそろえる · 質問の改行をそのまま表示 */
+.c01-ask-in textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: hidden; }
+.c01-ask-in { align-items: flex-end; }
+.c01-ask-q { white-space: pre-wrap; overflow-wrap: anywhere; }
+.c01-busy { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9999; background: var(--surface2, #fff8e1); color: var(--text, #333); border: 1px solid var(--warn, #f0b400); border-radius: 8px; padding: 6px 14px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.c01-busy[hidden] { display: none; }
 .c01-askdr .c01-ask-in .c01-btn-ghost2 { flex: 0 0 auto; }
 .c01-ask-txt { white-space: pre-wrap; word-break: break-word; }
 @media (max-width: 1500px) { .c01-askdr { flex-basis: 320px; width: 320px; } .c01-input.c01-askon .c01-list { flex-basis: 240px; min-width: 220px; } }
@@ -675,6 +681,9 @@ tr.c01-row.c01-flash > td { animation: c01-flash 2.4s ease-out 1; }
 button.c01-permit { cursor: pointer; }
 .c01-permit-ok { color: var(--ok); }
 .c01-permit-ok:hover { border-color: var(--ok); }
+/* v0.3.105 (R12Y137U1 · #476): 「送付書類 n」 = 送った IV · PL · SI の PDF を開く (表示だけ) */
+.c01-csdocs { color: var(--ok); border-color: var(--border); }
+.c01-csdocs:hover { border-color: var(--ok); }
 .c01-permit-chk { color: #8a4b00; background: #fff1de; border-color: #e08a00; }
 .c01-permit-wait { color: var(--text2); background: transparent; border: 1px dashed var(--border); font-weight: 500; cursor: help; }
 .c01-permit-none { color: #fff; background: #c62828; border-color: #c62828; cursor: help; }

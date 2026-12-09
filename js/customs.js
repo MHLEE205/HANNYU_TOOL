@@ -114,6 +114,26 @@ C01.customs = (function () {
     if (s.st === 'wait_cut') return '<span class="c01-permit c01-permit-cut" data-permit-wait-cut title="本日 CY CUT · 輸出許可書 はまだ届いていません — ' + esc(noneHour()) + ' までに届かなければ 「許可なし」（赤）">許可待ち（本日CUT）</span>';
     return '<span class="c01-permit c01-permit-wait" data-permit-wait title="通関書類は送付済 · 輸出許可書はまだ届いていません（通関業者の返信を待っています）">許可待ち</span>';
   }
+  /* ── v0.3.105 (R12Y137U1 · 決定 #476 · 職員の要望): 送った 通関書類 (IV · PL · SI の PDF) — エンジン iv.customs_sent_docs · meta.customs_sent_docs ·
+     「✓ 通関書類 送付済」 の横の 「送付書類」 を押すと PHOTO_V2/{IV}/_通関書類/ の PDF を開く (表示だけ · 送付済 ボタン (記録 · 再送付) はそのまま) ── */
+  function sentDocsOn() { var m = api().S.meta; return !!(m && m.customs_sent_docs && m.customs_sent_docs.on); }
+  function sentDocsBtn(iv) {
+    var a = api(), esc = a.esc, fs = (iv && iv.customs_sent_docs) || [];
+    if (!sentDocsOn() || !fs.length) return '';
+    return ' <button class="c01-permit c01-csdocs" data-csdocs="' + esc(iv.iv_no) + '" title="' + esc('送った 通関書類 (IV · PL · SI) ' + fs.length + ' 件 — 押すと開けます（表示だけ）') + '">送付書類 ' + fs.length + '</button>';
+  }
+  function openSentDocs(ivNo) {
+    var a = api(), esc = a.esc, iv = a.ivById(ivNo), fs = (iv && iv.customs_sent_docs) || [];
+    var dt = function (x) { return String(x || '').slice(0, 16).replace('T', ' '); };
+    var html = '<div class="c01-mh"><b>送付した 通関書類</b><span class="mono">' + esc(ivNo) + '</span><span class="t2">BKG ' + esc(iv ? iv.bkg_no : '') + '</span>' +
+      '<span class="c01-flex"></span><button class="c01-btn-ghost2" data-close>閉じる</button></div><div class="c01-mb">' +
+      (fs.length ? '<ul class="c01-customs-list" data-csdocs-list>' + fs.map(function (f, i) {
+        return '<li><button class="c01-btn-sub" data-csdocopen="' + i + '">開く</button> <span>' + esc(f.name) + '</span>' + (f.at ? ' <span class="t2">' + esc(dt(f.at)) + ' 送信</span>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="c01-note2">開けるファイルがありません</p>') +
+      '<p class="c01-note2">表示だけです。同じものが ▲ 書類作成中 の IV フォルダにも保存されています。</p></div>';
+    a.showModal(html);
+    document.getElementById('c01-modal').querySelectorAll('[data-csdocopen]').forEach(function (b) { b.onclick = function () { a.openTab(fs[+b.getAttribute('data-csdocopen')].path); }; });
+  }
   function openPermit(ivNo) {
     var a = api(), esc = a.esc, iv = a.ivById(ivNo), p = (iv && iv.permit) || {}, fs = p.files || [];
     var dt = function (x) { return String(x || '').slice(0, 16).replace('T', ' '); };
@@ -274,11 +294,11 @@ C01.customs = (function () {
     a.S.customsG = a.S.customsG || {};
     a.S.customsG[iv.iv_no] = g;
     var l = lastLive(iv), t = lastTest(iv);
-    if (l) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" title="' + esc('通関書類 送付済 ' + String(l.at).slice(0, 16).replace('T', ' ') + ' · ' + a.staffName(l.by) + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(l.at).slice(0, 10))) + ' · ' + esc(a.staffName(l.by)) + '</button>';
+    if (l) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" title="' + esc('通関書類 送付済 ' + String(l.at).slice(0, 16).replace('T', ' ') + ' · ' + a.staffName(l.by) + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(l.at).slice(0, 10))) + ' · ' + esc(a.staffName(l.by)) + '</button>' + sentDocsBtn(iv);
     var ms = mailSeen(iv)[0];            /* v0.3.76: TOOL の記録が無くても 職員のメール (下書き → Outlook で送った · 手で送った) を見たら 送付済 */
-    if (ms) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" data-csent-mail="1" title="' + esc('通関書類送付 のメール ' + String(ms.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(ms.from) || ms.from) + '（エンジンが受信したメール）— 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(ms.at).slice(0, 10))) + ' · ' + esc(a.staffName(ms.from) || ms.from) + '</button>';
+    if (ms) return '<button class="c01-done c01-csent" data-csend="' + esc(iv.iv_no) + '" data-csent-mail="1" title="' + esc('通関書類送付 のメール ' + String(ms.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(ms.from) || ms.from) + '（エンジンが受信したメール）— 押すと記録 · 再送付') + '">✓ 通関書類 送付済 ' + esc(a.md(String(ms.at).slice(0, 10))) + ' · ' + esc(a.staffName(ms.from) || ms.from) + '</button>' + sentDocsBtn(iv);
     var mm = manualSent(iv);
-    if (mm) return '<button class="c01-done c01-csent c01-cmanual" data-csend="' + esc(iv.iv_no) + '" data-csent-manual="1" title="' + esc('TOOL の外で送った 通関書類 ' + String(mm.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(mm.by) || mm.by || '') + (mm.src === 'relay' ? '（AI 活用 への連絡）' : '（エンジンが受信したメール）') + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済（手動 · ' + esc(a.staffName(mm.by) || '') + ' ' + esc(a.md(String(mm.at).slice(0, 10))) + '）</button>' + laterMark(g, mm);
+    if (mm) return '<button class="c01-done c01-csent c01-cmanual" data-csend="' + esc(iv.iv_no) + '" data-csent-manual="1" title="' + esc('TOOL の外で送った 通関書類 ' + String(mm.at).slice(0, 16).replace('T', ' ') + ' · ' + (a.staffName(mm.by) || mm.by || '') + (mm.src === 'relay' ? '（AI 活用 への連絡）' : '（エンジンが受信したメール）') + ' — 押すと記録 · 再送付') + '">✓ 通関書類 送付済（手動 · ' + esc(a.staffName(mm.by) || '') + ' ' + esc(a.md(String(mm.at).slice(0, 10))) + '）</button>' + sentDocsBtn(iv) + laterMark(g, mm);
     var dr = lastDraft(iv);
     var dmark = dr ? ' <small class="c01-cdraftmark" data-cdraftmark title="' + esc('下書きを保存 ' + String(dr.at).slice(0, 16).replace('T', ' ') + ' · ' + a.staffName(dr.by) + ' — Outlook で送ると 送付済 になります') + '">下書き作成済 ' + esc(a.md(String(dr.at).slice(0, 10))) + ' · ' + esc(a.staffName(dr.by)) + '</small>' : '';
     var miss = lacks(g);
@@ -1395,6 +1415,7 @@ C01.customs = (function () {
     return '<div class="c01-cpods">' + h + '</div>' + (sub ? '<div class="t2 c01-cpodsub" data-cpodsub>' + esc(sub) + '</div>' : '');
   }
   return { _laterBody: laterBody, headerBtn: headerBtn, permitBadge: permitBadge, permitState: permitState, permitOn: permitOn, openPermit: openPermit, open: open,
+    openSentDocs: openSentDocs, sentDocsOn: sentDocsOn,   /* v0.3.105 (R12Y137U1) */
     permitCheckBadge: permitCheckBadge, openPermitCheck: openPermitCheck, ckState: ckState, checkOn: checkOn, noneHour: noneHour,   /* v0.3.89 (R12Y68) */ lacks: lacks, records: records, _pickBl: pickBl, _cmp: cmpCompass, _blockers: function () { return st ? blockers() : null; },
     _greeting: greeting, _sigCompany: sigCompany, _shareCut: shareCut, _baseRecips: baseRecips, _domestic: domestic, _route: function () { return st ? st.route : null; }, _recips: function () { return st ? recips() : null; },
     _subject: function () { return st ? subject() : null; }, _req: function () { return st ? reqNow() : null; }, _sendBlockers: function () { return st ? sendBlockers() : null; },

@@ -166,7 +166,37 @@ C01.sources = (function () {
   Graph.prototype._item = function (rel) {
     return GRAPH + 'drives/' + LEENAI.SP.DRIVE_ID + '/root:/' + enc(C01.SOURCE.spRoot + '/' + rel) + ':';
   };
+  /* v0.3.105 (R12Y137U1 · 12/09 「_data/meta.json → 429」): 混雑 (429 · 503) = Retry-After 秒 (無ければ 2 · 4 · 8 秒) 待って 最大 3 回 自動でやり直す。
+     待つ間 = 画面に 「一時的に混雑しています。自動で再読み込みします」 (window イベント c01-busy) · 3 回とも だめな時だけ 今までの 失敗 (呼び出し元の 状態番号) ·
+     やり直し = GET は 429 · 503 · 書き込み (PUT · POST) は 429 だけ (429 = 受け付けていない · 503 は 受け付けたか 分からない → やり直さない)。
+     同じ GET (同じ URL · 追加の headers 無し) が 進行中なら 新しく送らず その答えの 写しを 待つ (自動更新が 重なっても 同じファイルを 同時に 何度も 読まない)。 */
+  var BUSY_WAIT = [2000, 4000, 8000], BUSY_MAX_MS = 30000;
+  function busyEvent(on, ms) {
+    try { window.dispatchEvent(new CustomEvent('c01-busy', { detail: { on: !!on, ms: ms || 0 } })); } catch (e) { /* 古いブラウザ = 表示なし */ }
+  }
+  function retryAfterMs(r, n) {
+    var h = r && r.headers && r.headers.get ? r.headers.get('Retry-After') : null;
+    var s = h != null && /^\s*\d+(\.\d+)?\s*$/.test(h) ? parseFloat(h) * 1000 : NaN;
+    if (!(s >= 0) && h) { var t = Date.parse(h); if (!isNaN(t)) s = Math.max(0, t - Date.now()); }
+    return Math.min(BUSY_MAX_MS, s >= 0 ? Math.max(s, 500) : BUSY_WAIT[Math.min(n, BUSY_WAIT.length - 1)]);
+  }
   Graph.prototype._fetch = function (url, opt, retried) {
+    var self = this;
+    var method = String((opt && opt.method) || 'GET').toUpperCase();
+    var share = method === 'GET' && !(opt && (opt.headers || opt.body));
+    if (share) {
+      self._inflight = self._inflight || {};
+      var p0 = self._inflight[url];
+      if (p0) return p0.then(function (r) { return r.clone(); });
+    }
+    var p = self._fetchTry(url, opt, retried, method, 0);
+    if (!share) return p;
+    self._inflight[url] = p;
+    var done = function () { if (self._inflight[url] === p) delete self._inflight[url]; };
+    p.then(done, done);
+    return p.then(function (r) { return r.clone(); });
+  };
+  Graph.prototype._fetchTry = function (url, opt, retried, method, n) {
     var self = this;
     return LEENAI.auth.token('graph').then(function (tok) {
       if (!tok) throw new Error('Graph トークンがありません (再ログインしてください)');
@@ -174,9 +204,16 @@ C01.sources = (function () {
       o.headers = Object.assign({ Authorization: 'Bearer ' + tok }, (opt && opt.headers) || {});
       return fetch(url, o);
     }).then(function (r) {
-      if (r.status === 401 && !retried) return self._fetch(url, opt, true);
+      if (r.status === 401 && !retried) return self._fetchTry(url, opt, true, method, n);
+      var again = r.status === 429 || (r.status === 503 && method === 'GET');
+      if (again && n < BUSY_WAIT.length) {
+        var ms = retryAfterMs(r, n);
+        busyEvent(true, ms);
+        return new Promise(function (ok) { setTimeout(ok, ms); }).then(function () { return self._fetchTry(url, opt, retried, method, n + 1); });
+      }
+      if (n > 0) busyEvent(false);
       return r;
-    });
+    }, function (e) { if (n > 0) busyEvent(false); throw e; });
   };
   Graph.prototype._json = function (rel) {
     return this._fetch(this._item(rel) + '/content').then(function (r) {
