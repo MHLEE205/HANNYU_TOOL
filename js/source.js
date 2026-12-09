@@ -213,7 +213,17 @@ C01.sources = (function () {
       }
       if (n > 0) busyEvent(false);
       return r;
-    }, function (e) { if (n > 0) busyEvent(false); throw e; });
+    }, function (e) {
+      /* v0.3.106 (R12Y137U2 · 12/09 14:48 通関書類 「Failed to fetch」): GET の 通信エラー (TypeError · 混雑で CORS ヘッダ無しの 429 もここに来る) も
+         同じ 待ち時間で 最大 3 回 やり直す。書き込みは やり直さない (届いたか 分からない)。トークン エラー (Error) は そのまま。 */
+      if (method === 'GET' && e && e.name === 'TypeError' && n < BUSY_WAIT.length) {
+        var ms = BUSY_WAIT[Math.min(n, BUSY_WAIT.length - 1)];
+        busyEvent(true, ms);
+        return new Promise(function (ok) { setTimeout(ok, ms); }).then(function () { return self._fetchTry(url, opt, retried, method, n + 1); });
+      }
+      if (n > 0) busyEvent(false);
+      throw e;
+    });
   };
   Graph.prototype._json = function (rel) {
     return this._fetch(this._item(rel) + '/content').then(function (r) {

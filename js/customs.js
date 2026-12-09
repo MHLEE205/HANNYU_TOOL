@@ -641,7 +641,7 @@ C01.customs = (function () {
     /* v0.3.76 (#380 ③): 写真 · 搬入票 の一覧 (_data/photos/{IV}.json · 枚数 · 大きさ) — リンク送付の時だけ使う */
     /* v0.3.84 (R12Y59 · #404): COMPASS の 乙仲 (道を決める前に読む) */
     var pBc = graphOk ? brokerCompass(ivNo).then(function (x) { if (st && st.iv === ivNo) st.bc = x; }) : Promise.resolve();
-    var pPh = shareCfg() !== 'off' ? src.getJson('photos/' + ivNo + '.json').then(function (x) { if (st && st.iv === ivNo) st.ph = x; }, function () { if (st && st.iv === ivNo) st.ph = null; }) : Promise.resolve();
+    var pPh = shareCfg() !== 'off' ? loadPh(ivNo) : Promise.resolve();
     Promise.all([pMail, pSent, pBl, pFt, pCb, pS1, pReq, pPh, pBc]).then(function (r) {
       if (!st || st.iv !== ivNo) return;
       st.mail = r[0]; st.sent = r[1] || []; st.buyer = (r[2] || {}).buyer || ''; st.si = (r[2] || {}).si; st.ftBlank = r[3];
@@ -841,6 +841,10 @@ C01.customs = (function () {
     return c === 'on' || (c === 'admin_test' && isAdmin() && !!st.shareTest);
   }
   /* v0.3.78 (R12Y40 · #384): リンクを作れない理由 (先に分かるもの) — あれば 0.3.76 の動き (PDF だけ + Outlook で添付) に戻る */
+  /* v0.3.106 (R12Y137U2): 写真・搬入票 の一覧 — 読めなかった時は 画面の 「再読み込み」 で もう一度 (下書き · 送信 の前) */
+  function loadPh(ivNo) {
+    return api().S.src.getJson('photos/' + ivNo + '.json').then(function (x) { if (st && st.iv === ivNo) st.ph = x; }, function () { if (st && st.iv === ivNo) st.ph = null; });
+  }
   function shareProblem() {
     if (!st.ph) return '写真・搬入票 の一覧を読めません';
     var sf = shareFiles();
@@ -1106,6 +1110,12 @@ C01.customs = (function () {
     if (xa) xa.onchange = function () { st.extraAck = xa.checked; draw(); };
     var stt = q('[data-csharetest]');
     if (stt) stt.onchange = function () { st.shareTest = stt.checked; st.extraAck = false; st.shareFail = ''; draw(); };
+    var phr = q('[data-cphreload]');
+    if (phr) phr.onclick = function () {
+      phr.disabled = true; phr.textContent = '読み込み中…';
+      var ivNo = st.iv;
+      loadPh(ivNo).then(function () { if (st && st.iv === ivNo) { st.shareFail = ''; draw(); } });
+    };
     var dgo = q('[data-cdraftgo]');
     if (dgo) dgo.onclick = saveDraft;
     var ag = q('[data-cagain]');
@@ -1164,7 +1174,8 @@ C01.customs = (function () {
       } else {
         /* v0.3.78 (R12Y40 · #384): リンクを作れない = 0.3.76 の動き (PDF だけ) + 黄色 */
         if (shareFallback()) h += '<div class="c01-cbox c01-cy c01-creq" data-creq="sharefail"><b>写真・搬入票のリンクを作れませんでした。Outlook で添付してください</b>' +
-          '<span class="t2">（' + esc(shareWhy()) + '）</span></div>';
+          '<span class="t2">（' + esc(shareWhy()) + '）</span>' +
+          (shareWanted() && !st.ph ? ' <button class="c01-btn" data-cphreload>再読み込み</button>' : '') + '</div>';
         h += '<div class="c01-cbox c01-cy c01-creq" data-creq="extra"><b>この通関業者は ' + esc(names) + ' も必要です。</b>下書きで保存して、Outlook で添付してから送信してください。' +
           (rq.brokers.length ? '<span class="t2">（' + esc(rq.brokers.join(' · ')) + '）</span>' : '') +
           '<br><label class="c01-cack"><input type="checkbox" data-cextra' + (st.extraAck ? ' checked' : '') + '> 追加書類は別に送ります（この画面から 「送信」 する）</label></div>';
