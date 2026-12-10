@@ -52,6 +52,7 @@ python C:\LEENAI_C01_V2\tool\tools\serve_local.py --root C:\LEENAI_C01_V2\tool\f
 - 急ぎ依頼 상태 (v0.3.59 R11J · #317): 依頼一覧 의 急ぎ 행 = 엔진 `requests.json` 의 `kind: urgent` 행 (상태 · 예정 · 판 · 이유) · 없으면 _actions 의 urgent_request 로 受付 / 送信中 (R11F 그대로).
 - 매뉴얼 (v0.3.58 R11G · #320): 원본 = 엔진 `engine/ask/manual_ja.md` → `_data/manual.json` · 그림 = `docs/img/*.png` (가명 fixtures 화면 · 다시 만들기 = 라운드 tmp `shots_manual.py`). **TOOL 판을 올릴 때 매뉴얼 판도 같이 확인** — test_ui 「R11G 매뉴얼 버튼 이름 = TOOL 화면 글자」 가 공개 전 자동 대조 (버튼 글자를 바꾸면 매뉴얼도 고침).
 - `python tests/test_vleft_r12y81u1.py [--engine <엔진>]` — 「値の確認」 (엔진 fields_left) 확인 = 남은 칸마다 confirm_value · superseded 0 (v0.3.93 R12Y81U1 · #423)
+- `python tests/test_r12y145.py [--engine <엔진>]` — 読めなかった値 (手入力 카드) 칸도 실황표 옆 창 ✎ 修正 · 저장 = 그 카드 queue_id 의 manual_input (v0.3.109 R12Y145 · 직원 문의)
 - `python tests/test_inspdoc_r12y84u4.py [--engine <엔진>]` — 「検査書類（COTECNA）」 카드 선택 (insp_doc · 元に戻す · 버튼 이름 3곳) (v0.3.94 R12Y84U4 · #425)
 - `python tests/test_customs_r12y84u12.py` — 통관 송부 S/I Excel 첨부 (LOTOS TOKYO 만 · 항상 · 못 만듦 = PDF 만 + 노랑 · S/I 밖 낱말 검사 · 첨부 목록 대조 · 인터넷 = SheetJS CDN) (v0.3.95 R12Y84U12 · #445)
 - `python tests/test_graph.py` — graph 모드 시험 (가짜 Graph · 가명 · 실제 SharePoint 호출 0)

@@ -1776,7 +1776,7 @@ window.C01 = window.C01 || {};
         var v = cur(q.field);
         if (v == null || v === '') { block.push(FIELD_LABEL[q.field] + ' が空欄 — 値を選ぶか入力してください'); return; }
         acts.push({ iv: iv.iv_no, ct: r.ct, field: q.field, value: v, source: keepSrc(q, q.field, v), queue_id: q.queue_id });
-      } else if (q.kind === '手入力') block.push(FIELD_LABEL[q.field] + ' が空欄 — 原本を見て入力してください');
+      } else if (q.kind === '手入力') block.push(FIELD_LABEL[q.field] + ' が空欄 — 原本を見て ✎ 修正で入力してください');
       else if (q.kind === '写真のCT') block.push('写真の CT が分かりません — 確認・入力 で選んでください');
       else if (q.kind === VCHK && (q.fields_left || []).length) leftq(q);
       else if (q.kind === PHOTO_SET || q.kind === VCHK) ctq(q, q.queue_id);
@@ -2038,8 +2038,10 @@ window.C01 = window.C01 || {};
       if (x.st === '再確認') { keepRow(iv, row); return; }              /* v0.3.24 (R7X Part A ③): 変更なしで保存 = このまま確認 */
       render(); toast('値は変わっていません', 'info'); return;
     }
-    var a = mkAction('manual_input', { iv: iv.iv_no, ct: row.ct, field: fd, value: v.value, source: '手入力', queue_id: editQid(row, fd), override: v.override,
-      mode: valueEditOn() ? 'edit' : null });
+    /* v0.3.109 (R12Y145): この行 · この項目の まだ開いている 手入力 カードがあれば そのカードの queue_id で保存 (カードで入力したのと同じ · カードもすぐ 完了) */
+    var mq = ((S.queue && S.queue.items) || []).filter(function (q) { return q.kind === '手入力' && q.container_id === row.container_id && q.field === fd && !queueState(q, overlay()).done; })[0] || null;
+    var a = mkAction('manual_input', { iv: iv.iv_no, ct: row.ct, field: fd, value: v.value, source: '手入力', queue_id: mq ? mq.queue_id : editQid(row, fd), override: v.override,
+      mode: mq ? null : (valueEditOn() ? 'edit' : null) });
     S.qedit = null;
     writeAction(a).then(function () { render(); toast(FIELD_LABEL[fd] + ' を修正しました（人の値が優先）', 'success'); });
   }
@@ -2829,7 +2831,8 @@ window.C01 = window.C01 || {};
         }).join('') + '</div></div>';
       }
       if (q && q.kind === '手入力' && !st.done) {
-        return '<div class="c01-pf"><span class="c01-pl">' + FIELD_LABEL[fd] + '</span><div class="c01-note2">読めませんでした — 確認・入力 で原本を見て入力してください</div></div>';
+        /* v0.3.109 (R12Y145 · 職員の問い合わせ): 読めなかった値 = ここでも ✎ 修正 で入力 (保存 = 確認・入力 の カード と同じ manual_input · 同じ queue_id) */
+        return '<div class="c01-pf c01-pf-edit">' + editCell(iv, r, fd, '読めませんでした', ov) + '<div class="c01-note2">原本を見て ✎ 修正 で入力してください（確認・入力 からも入力できます）</div></div>';
       }
       var note = st && st.done ? '確認済' + (st.by ? ' · ' + st.by : '') : '';
       return '<div class="c01-pf c01-pf-edit">' + editCell(iv, r, fd, note, ov) + '</div>';     /* v0.3.15 (R7N G-4): ✎ 修正 */
