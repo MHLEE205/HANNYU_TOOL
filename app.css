@@ -247,6 +247,15 @@ button.c01-blocked { background: transparent; cursor: pointer; font-family: inhe
 .c01-slotbtn:hover { color: var(--c-diff); }
 .c01-slotlist { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .c01-slotlist .c01-choice { display: flex; justify-content: space-between; gap: 12px; }
+.c01-slotlist { max-height: 60vh; overflow-y: auto; }   /* v0.3.108 (R12Y141 Part 1-2) */
+.c01-slotlist .c01-choice.c01-slotfree { border-color: var(--warn, #b26a00); background: rgba(255, 200, 0, .12); }
+.c01-slotlist .c01-choice small { font-size: 10px; }
+/* v0.3.108 (R12Y141 Part 1 · D-262 (나)): 写真を移す */
+.c01-mvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
+.c01-mvph { border: 1px solid var(--border); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; font-size: 11px; }
+.c01-mvph.on { border-color: var(--accent); background: var(--surface2); }
+.c01-mvph img { width: 100%; height: 90px; object-fit: cover; border-radius: 4px; background: var(--read); }
+.c01-mvto { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 
 /* 写真枚数の色 (旧 実況表と同じ基準: 5枚以下 または 15枚以上 · 0枚を含む · phase4_report.py) */
 .c01-ph-alert { background: var(--ph-alert) !important; font-weight: 700; }

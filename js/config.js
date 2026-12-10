@@ -7,8 +7,8 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.107',
-  date: '2026-12-04',
+  version: '0.3.108',
+  date: '2026-12-10',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
 
@@ -48,7 +48,10 @@ C01.RULES = {
   inputUndo: true,
   /* ⑭ v0.3.94 (R12Y84U4 · #425): 業者・IV未定 · 未分類FAX カード = 「検査書類（COTECNA）」 (IV を選ぶ → その IV の COTECNA フォルダに入れる · 値 · 行は変わらない · 元に戻す) —
         エンジン act_insp_doc (meta.insp_doc) が on の時だけ出る */
-  inspDoc: true
+  inspDoc: true,
+  /* ⑮ v0.3.108 (R12Y141 Part 1 · D-262 (나) · #479): 「⋯ この行の操作」 → 「写真を移す」 — 写真を選んで 同じ IV の 別の CT の行へ (_actions assign_photos ·
+        誰 · いつ · 何枚 · どこ → どこ · 元に戻す)。エンジン act_assign_from_row が on の時だけ true (off のエンジンは CT の行の写真を受け付けない) */
+  movePhotos: true
 };
 
 /* データの読み先: 'graph' (R7A — Microsoft 365 ログイン → SharePoint ドキュメント / PHOTO_V2 · v0.3.29 まで HANNYU_TOOL) / 'local' (127.0.0.1 サーバー or フォルダ選択 · プレビュー) */

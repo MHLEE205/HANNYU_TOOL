@@ -824,6 +824,27 @@ window.C01 = window.C01 || {};
     (iv.mail_missing || []).forEach(function (mm, i) { if (mm.slot_guid && m[mm.slot_guid] === undefined) m[mm.slot_guid] = typeof mm.seq === 'number' ? mm.seq : 1e6 + i; });
     return m;
   }
+  /* v0.3.108 (R12Y141 Part 1-2 · 형님 12/10): 枠の並び = 実況表の その IV の行の順 (slotSeq と同じ · 同じ順位は slots の並び) — スロット変更 · IVに連結 の窓で共通 */
+  function slotOrder(iv) {
+    var seq = slotSeq(iv);
+    return (iv.slots || []).map(function (s, i) { return { s: s, i: i, k: seq[s.slot_guid] }; })
+      .sort(function (a, b) { var ka = a.k === undefined ? 1e9 : a.k, kb = b.k === undefined ? 1e9 : b.k; return ka - kb || a.i - b.i; })
+      .map(function (e) { return e.s; });
+  }
+  /* 実況表の No (buildGroups と同じ数え方: 枠のある行 + 表示中の メール未着 を枠の順に 1 から) → {slot_guid: No} · 表に出ていない枠は無し */
+  function slotTableNo(iv, ov) {
+    var seq = slotSeq(iv), ent = [];
+    var rows = (iv.rows || []).filter(function (r) { return !(ov && ov.other && ov.other[r.container_id]); });
+    rows.forEach(function (r) { if (r.slot_guid && seq[r.slot_guid] !== undefined) ent.push({ g: r.slot_guid, k: seq[r.slot_guid] }); });
+    if (S.showUnarrived) (iv.mail_missing || []).forEach(function (m) { ent.push({ g: m.slot_guid, k: seq[m.slot_guid] }); });
+    ent = ent.map(function (e, i) { e.i = i; return e; })
+      .sort(function (a, b) { var ka = a.k === undefined ? 1e9 : a.k, kb = b.k === undefined ? 1e9 : b.k; return ka - kb || a.i - b.i; });
+    var no = {};
+    ent.forEach(function (e, n) { if (no[e.g] === undefined) no[e.g] = n + 1; });
+    return no;
+  }
+  C01.slotOrder = slotOrder;
+  C01.slotTableNo = slotTableNo;
   /* v0.3.43 (R9P Part 0-4b · #281): エンジンの 枠外 原因の推定 (jikkyou ivs[].waku.causes · 無ければ空) → 見出し 「枠外 n」 の説明に足す */
   var WAKU_CAUSE = { packer_short: '業者の受信台数が枠より多い（COMPASS の PLANT 未入力 · 経由業者の枠?）', dup_ct: '同じ CT · シールが 2 行', non_hannyu_doc: '搬入票ではない書類（配送報告書など）から作られた行',
     unit_price: '単価・契約の違う枠 — どの契約か不明', other_booking_ct: '他のブッキングの CT',
@@ -2108,18 +2129,28 @@ window.C01 = window.C01 || {};
     var si = slotInfo(iv, r, ov);
     var html = '<div class="c01-mh"><b>スロット変更</b><span class="mono">' + esc(r.ct) + '</span><span class="t2">' + esc(iv.iv_no) + '</span>' +
       '<span class="c01-flex"></span><button class="c01-btn-ghost2" data-close>閉じる</button></div><div class="c01-mb">' +
-      '<p class="t2">いまの枠: <b id="slot-cur">' + esc(slotLabel(iv, cur)) + '</b></p><div class="c01-slotlist">' +
-      (iv.slots || []).map(function (s, i) {
-        var occ = iv.rows.filter(function (y) { return y.container_id !== r.container_id && y.ct && slotOf(iv, y, ov) === s.slot_guid; }).map(function (y) { return y.ct; });
-        return '<button class="c01-choice' + (s.slot_guid === cur ? ' on' : '') + '" data-slotpick="' + esc(s.slot_guid) + '"' + (s.slot_guid === cur ? ' disabled' : '') + '>' +
-          '<span>' + esc(slotLabel(iv, s.slot_guid)) + '</span><span class="s mono">' + esc(s.slot_guid === cur ? 'いまの枠' : occ.length ? occ.join(', ') : '空き') + '</span></button>';
-      }).join('') + '</div>' +
+      '<p class="t2">いまの枠: <b id="slot-cur">' + esc(slotLabel(iv, cur)) + '</b></p>' +
+      '<p class="t2">並び = 実況表の行の順（No は 実況表の No · 空き = 黄色）</p><div class="c01-slotlist" id="slot-list">' +
+      (function () {
+        /* v0.3.108 (R12Y141 Part 1-2): 実況表の行の順 · 1 行 = 表 No · 予定作業日 · 圧縮業者 · Plant · 品目 · 今の CT (または 空き) · 「枠n」 は小さく */
+        var tno = slotTableNo(iv, ov), idx = {};
+        (iv.slots || []).forEach(function (s, i) { idx[s.slot_guid] = i + 1; });
+        return slotOrder(iv).map(function (s) {
+          var occ = iv.rows.filter(function (y) { return y.container_id !== r.container_id && y.ct && slotOf(iv, y, ov) === s.slot_guid; }).map(function (y) { return y.ct; });
+          var isCur = s.slot_guid === cur, free = !isCur && !occ.length;
+          var line = [tno[s.slot_guid] ? 'No ' + tno[s.slot_guid] : 'No —', md(s.work_date || '') || '予定日なし', s.packer, s.plant, [s.item, s.type].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+          return '<button class="c01-choice' + (isCur ? ' on' : '') + (free ? ' c01-slotfree' : '') + '" data-slotpick="' + esc(s.slot_guid) + '"' + (isCur ? ' disabled' : '') + '>' +
+            '<span>' + esc(line) + ' <small class="t2">枠' + idx[s.slot_guid] + '</small></span><span class="s mono">' + esc(isCur ? 'いまの枠（' + (r.ct || '') + '）' : occ.length ? occ.join(', ') : '空き') + '</span></button>';
+        }).join('');
+      })() + '</div>' +
       (si ? '<div class="c01-rpast" id="slot-hist"><b>変更の記録</b><p>' + esc(slotInfoText(iv, si)) + '</p>' +
         (si.before ? '<button class="c01-btn-ghost2" id="slot-undo">元に戻す</button>' : '') + '</div>' : '') +
       '</div><div class="c01-mf"><span class="t2">記録: ' + esc(S.me ? S.me.name : '（担当者を選んでください）') + ' · 誰・いつ・前→後 を _actions に記録</span><span class="c01-flex"></span>' +
       '<button id="slot-apply" class="c01-btn-pri" disabled>この枠に変更</button></div>';
     showModal(html);
     var m = $('c01-modal');
+    var onEl = m.querySelector('#slot-list .c01-choice.on');            /* v0.3.108: いまの枠 が見える位置へ */
+    if (onEl && onEl.scrollIntoView) { try { onEl.scrollIntoView({ block: 'nearest' }); } catch (e) { /* なし */ } }
     m.querySelectorAll('[data-slotpick]').forEach(function (el) {
       el.onclick = function () {
         S.modal.pick = el.getAttribute('data-slotpick');
@@ -2428,7 +2459,8 @@ window.C01 = window.C01 || {};
       '<button id="rm-otherct" class="c01-btn-ghost2 danger" title="他の会社のコンテナです — この CT の写真と書類だけ この IV から外します（ファイルは消しません · 元に戻せます）">他社のコンテナ</button>' +
       (pn.length ? '<button id="rm-notours" class="c01-btn-ghost2 danger" title="この行の書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
       (mergePickEligible(iv, r) ? '<button id="rm-mergepick" class="c01-btn-ghost2" title="同じコンテナの別の行（再送 · 読み違い）と 1 行にまとめます（記録 · 元に戻せます）">他の行とまとめる</button>' : '') +   /* v0.3.80 (R12Y51 · #399) */
-      (mergeRowsOn() && mergesInto(r).length ? '<button id="rm-mergeundo" class="c01-btn-ghost2" title="「まとめる」 を取り消して 元の 2 行に戻します（次の判定で反映）">まとめを元に戻す</button>' : '') + '</div>' +
+      (mergeRowsOn() && mergesInto(r).length ? '<button id="rm-mergeundo" class="c01-btn-ghost2" title="「まとめる」 を取り消して 元の 2 行に戻します（次の判定で反映）">まとめを元に戻す</button>' : '') +
+      (movePhotosOk(iv, r) ? '<button id="rm-movephotos" class="c01-btn-ghost2" title="この行の写真を選んで 同じ IV の別の CT の行へ移します（2 台分が 1 通で来た時 · 記録 · 元に戻せます）">写真を移す</button>' : '') + '</div>' +   /* v0.3.108 (R12Y141 · D-262 (나)) */
       '<p class="c01-note2">他社のコンテナ = この CT の写真と書類だけ この IV から外します（ファイルは消えません · 元に戻す = IV の 「他社のコンテナ」）。' +
       (st0 === '確認済' || st0 === '自動OK' ? '<br>確認済 / 自動OK の行です — この IV から外します（元に戻せる）' : '') + '</p></div>';
     showModal(html, 'c01-modal-rowmenu');
@@ -2439,6 +2471,7 @@ window.C01 = window.C01 || {};
     };
     if ($('rm-notours')) $('rm-notours').onclick = function () { closeModal(); notHannyuhyo(pn[0], null); };
     if ($('rm-mergepick')) $('rm-mergepick').onclick = function () { openMergePick(iv.iv_no, r.container_id); };   /* v0.3.80 (R12Y51 · #399) */
+    if ($('rm-movephotos')) $('rm-movephotos').onclick = function () { openMovePhotos(key); };   /* v0.3.108 (R12Y141 · D-262 (나)) */
     if ($('rm-mergeundo')) $('rm-mergeundo').onclick = function () {
       if (!S.me) { toast('担当者を選んでください（右上）', 'warn'); return; }
       var ms = mergesInto(r);
@@ -2448,6 +2481,103 @@ window.C01 = window.C01 || {};
       chain.then(function () { closeModal(); render(); toast('まとめを元に戻しました（次の判定で反映）', 'success'); });
     };
   }
+  /* ── v0.3.108 (R12Y141 Part 1 · D-262 (나) · #479 · #482): 「写真を移す」 — 1 通に 2 台分の写真が来た時など、この行の写真を選んで
+     同じ IV の 別の CT の行へ移す (_actions assign_photos · 誰 · いつ · 何枚 · どこ → どこ)。エンジン act_assign_from_row (CT の行の写真も受け付ける) ·
+     s3_photo_move_recheck (移した 2 行 = 要確認)。元に戻す = この窓の 「移した記録」。別の IV へは移せない (同じ IV の行だけ) ── */
+  function movePhotosOn() { return !!(C01.RULES || {}).movePhotos; }
+  function moveTargets(iv, r, ov) {
+    return (iv.rows || []).filter(function (y) { return y.container_id !== r.container_id && y.ct && !(ov.other && ov.other[y.container_id]); });
+  }
+  function movePhotosOk(iv, r) { return movePhotosOn() && !!r.ct && (r.photos || 0) > 0 && moveTargets(iv, r, overlay()).length > 0; }
+  /* 移した元の CT = 写真の パスの フォルダ (IV/CT/ファイル) — _actions の value は エンジン schema どおり {paths} だけ (何枚 = paths の数 · 先 = ct) */
+  function moveFromCt(a) {
+    var cs = {};
+    ((a.value && a.value.paths) || []).forEach(function (p) { var q = String(p).split('/'); cs[q.length >= 3 && q[0] === a.iv && q[1].charAt(0) !== '_' ? q[1] : '?'] = 1; });
+    var k = Object.keys(cs);
+    return k.length === 1 && k[0] !== '?' && k[0] !== a.ct ? k[0] : null;
+  }
+  function moveRecords(ivNo) {
+    var undone = {};
+    allActions().forEach(function (a) { if (a.action === 'undo' && a.value && a.value.action_id) undone[a.value.action_id] = 1; });
+    return allActions().filter(function (a) { return a.action === 'assign_photos' && a.iv === ivNo && !!moveFromCt(a) && !undone[a.action_id]; });
+  }
+  function openMovePhotos(key) {
+    var f = findRow(key);
+    if (!f) return;
+    var iv = f.iv, r = f.r;
+    var go = function () {
+      var ov = overlay(), d = photosOf(key) || { list: [] }, list = d.list || [], tg = moveTargets(iv, r, ov), tno = {};
+      (buildGroups().groups || []).forEach(function (g) { if (g.iv.iv_no === iv.iv_no) g.rows.forEach(function (x) { if (x.r) tno[x.r.container_id] = x.no; }); });
+      S.modal = { kind: 'movephotos', key: key, pick: {}, to: null };
+      var recs = moveRecords(iv.iv_no);
+      var html = '<div class="c01-mh"><b>写真を移す</b><span class="mono">' + esc((r.ct || '') + ' · ' + iv.iv_no) + '</span><span class="c01-flex"></span><button class="c01-btn-ghost2" data-close>閉じる</button></div><div class="c01-mb">' +
+        '<p class="c01-note2">1. 移す写真を押して選ぶ（何枚でも）　2. 移す先の行を選ぶ　3. 「移す」。移した 2 行は 次の判定で 要確認 になります（同じ IV の行だけ · 元に戻せます）。</p>' +
+        (list.length ? '<div class="c01-mvgrid" id="mv-grid">' + list.map(function (p, i) {
+          return '<label class="c01-mvph" data-mvi="' + i + '"><img alt="" data-mvimg="' + i + '"><span><input type="checkbox" data-mvchk="' + i + '"> ' + esc(String(p.no || i + 1)) + ' · ' + esc(p.label || p.kind || '') + '</span></label>';
+        }).join('') + '</div>' : '<p class="c01-warn2">この行の写真の一覧がありません（実況表を再読み込みしてください）</p>') +
+        '<div class="c01-mvto" id="mv-to"><b>移す先の行</b>' + tg.map(function (y) {
+          return '<label class="c01-choice"><span><input type="radio" name="mv-to" value="' + esc(y.container_id) + '"> ' + esc((tno[y.container_id] ? 'No ' + tno[y.container_id] + ' · ' : '') + y.ct) + '</span>' +
+            '<span class="s">' + esc(statusOf(y, iv, ov).st + ' · 写真 ' + (y.photos || 0) + '枚') + '</span></label>';
+        }).join('') + '</div>' +
+        (recs.length ? '<div class="c01-rpast" id="mv-recs"><b>移した記録</b>' + recs.map(function (a, i) {
+          return '<p>' + esc(staffName(a.by) + ' · ' + String(a.at || '').slice(0, 16).replace('T', ' ') + ' · ' + (a.value.paths || []).length + '枚 · ' + moveFromCt(a) + ' → ' + a.ct) +
+            ' <button class="c01-btn-sub" data-mvundo="' + i + '">元に戻す</button></p>';
+        }).join('') + '</div>' : '') +
+        '</div><div class="c01-mf"><span class="t2">記録: ' + esc(S.me ? S.me.name : '（担当者を選んでください）') + ' · 誰 · いつ · 何枚 · どこ → どこ を _actions に記録</span><span class="c01-flex"></span>' +
+        '<button id="mv-go" class="c01-btn-pri" disabled>移す</button></div>';
+      showModal(html);
+      var m = $('c01-modal');
+      var upd = function () {
+        var n = Object.keys(S.modal.pick).length;
+        $('mv-go').disabled = !(n && S.modal.to);
+        $('mv-go').textContent = n ? n + '枚を移す' : '移す';
+      };
+      m.querySelectorAll('[data-mvchk]').forEach(function (el) {
+        el.onchange = function () {
+          var i = el.getAttribute('data-mvchk');
+          if (el.checked) S.modal.pick[i] = 1; else delete S.modal.pick[i];
+          var lb = m.querySelector('[data-mvi="' + i + '"]');
+          if (lb) lb.classList.toggle('on', el.checked);
+          upd();
+        };
+      });
+      m.querySelectorAll('input[name="mv-to"]').forEach(function (el) { el.onchange = function () { S.modal.to = el.value; upd(); }; });
+      m.querySelectorAll('[data-mvundo]').forEach(function (b) {
+        b.onclick = function () {
+          if (!S.me) { toast('担当者を選んでください（右上）', 'warn'); return; }
+          var a0 = recs[+b.getAttribute('data-mvundo')];
+          if (!window.confirm('写真の移動（' + (a0.value.paths || []).length + '枚 · ' + moveFromCt(a0) + ' → ' + a0.ct + '）を元に戻しますか？（次の出力で 元の行に戻ります）')) return;
+          writeAction(mkAction('undo', { iv: iv.iv_no, ct: a0.ct, field: null, value: { action_id: a0.action_id }, source: null, queue_id: null }))
+            .then(function () { closeModal(); render(); toast('元に戻しました（次の出力で反映）', 'success'); });
+        };
+      });
+      $('mv-go').onclick = function () {
+        if (!S.me) { toast('担当者を選んでください（右上）', 'warn'); return; }
+        var to = tg.filter(function (y) { return y.container_id === S.modal.to; })[0];
+        var paths = Object.keys(S.modal.pick).map(function (i) { return list[+i] && list[+i].path; }).filter(Boolean);
+        if (!to || !paths.length) return;
+        if (!window.confirm(paths.length + '枚を ' + r.ct + ' → ' + to.ct + ' の行へ移します。\n移した 2 行は 次の判定で 要確認 になります（元に戻せます）。')) return;
+        var a = mkAction('assign_photos', { iv: iv.iv_no, ct: to.ct, field: null, value: { paths: paths }, source: null, queue_id: null });
+        writeAction(a).then(function () { closeModal(); render(); toast(paths.length + '枚を移しました（次の出力で反映 · 2 行とも 要確認）', 'success'); });
+      };
+      /* 小さい写真: このタブが読む (写真ページと同じ · 2 枚ずつ) */
+      var next = 0;
+      var one = function () {
+        var i = next++;
+        if (i >= list.length || !S.modal || S.modal.kind !== 'movephotos') return Promise.resolve();
+        var rel = list[i].path;
+        var pu = isFolder() ? S.src.resolveUrl(rel) : Promise.resolve(S.src.fileUrl(rel));
+        return pu.then(function (u) { return u ? fetch(u).then(function (x) { if (!x.ok) throw new Error('http' + x.status); return x.blob(); }) : null; })
+          .then(function (b) { var im = m.querySelector('[data-mvimg="' + i + '"]'); if (b && im) im.src = URL.createObjectURL(b); })
+          .catch(function () { /* 読めない写真 = 番号だけ */ }).then(one);
+      };
+      Promise.all([one(), one()]);
+    };
+    if (!S.photos[iv.iv_no]) loadPhotos(iv.iv_no).then(go); else go();
+  }
+  C01.moveTargets = moveTargets;
+  C01.moveRecords = moveRecords;
+
   function openOtherCts(ivNo) {
     var iv = ivById(ivNo), ov = overlay();
     var xs = iv ? otherList(iv, ov) : [];
@@ -4424,7 +4554,7 @@ window.C01 = window.C01 || {};
     if (v.iv && !iv) h += '<p class="c01-err">この BKG / IV は進行中のブッキングにありません（選べません）' + (q.kind === '未分類FAX' && q.link_target ? ' · 終わったブッキングは 候補の IV だけ選べます' : '') + '</p>';
     if (iv) {
       var used = slotRows(iv), seq = slotSeq(iv), ab = linkAbOn();
-      var sl = (iv.slots || []).slice().sort(function (a, b) { return (seq[a.slot_guid] || 0) - (seq[b.slot_guid] || 0); });
+      var sl = slotOrder(iv);                                       /* v0.3.108 (R12Y141 Part 1-2): 実況表 · スロット変更 と同じ並び (共通) */
       var sel = sl.filter(function (s) { return s.slot_guid === v.slot; })[0];
       if (ab) h += linkAskHtml(v);                                  /* v0.3.67 (R12Y5 · #356 穴 3): 枠の前に 「この書類は どれ？」 */
       if (ab && v.ab === 'a') h += linkRowsHtml(q, iv, v, sl);
