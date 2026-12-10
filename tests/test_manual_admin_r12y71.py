@@ -36,8 +36,9 @@ def main():
     man = {"schema_version": 1, "kind": "manual", **MAN.output()}
     adm = [s["id"] for s in man["sections"] if s.get("admin")]
     ok("M1 엔진 manual.json = 스키마 통과 · admin 장 8 · 8-1~8-4", SC.errors(man, SC.load("manual")) == [] and adm == ["8", "8-1", "8-2", "8-3", "8-4"], adm)
-    src = "".join((TOOL / f).read_text(encoding="utf-8") for f in ("index.html", "js/app.js", "js/photo.js", "js/zoompan.js", "js/compass.js", "js/doc.js",
-                                                                   "js/customs.js", "js/linkab.js", "js/sidedoc.js", "photo.html"))
+    # R12Y146: 화면 글자 = index.html · photo.html · js/*.js 전부 (v0.3.102 js/photo_later.js 「写真後送で確認」 등 · 새 js 가 생겨도 빠지지 않게)
+    src = "".join((TOOL / f).read_text(encoding="utf-8") for f in ("index.html", "photo.html")) + \
+        "".join(p.read_text(encoding="utf-8") for p in sorted((TOOL / "js").glob("*.js")))
     miss = [b for b in man["buttons"] if b not in src]
     ok("M1 버튼 이름 = TOOL 화면 글자 (8 장 포함 · 없음 0)", not miss, miss)
     shots = Path(a.shots) if a.shots else Path(tempfile.mkdtemp(prefix="c01_r12y71_shots_"))

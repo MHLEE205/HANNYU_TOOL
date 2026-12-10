@@ -37,7 +37,9 @@ function fakeGraph(files, opt) {
     const dec = decodeURIComponent(url);
     const f = Object.keys(files).find(p => dec.indexOf('/root:/' + p + ':') >= 0) || (dec.indexOf('_actions/clearance_shadow/') >= 0 ? '_shadow' : null);
     calls.push({ m, f, h: o.headers || {}, url: dec });
-    const res = (status, body) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(JSON.parse(body)), text: () => Promise.resolve(body) });
+    // R12Y146 (시험만): source.js _fetch (v0.3.105 · 같은 GET 함께 쓰기) 가 응답 clone() 을 부름 → 가짜 응답도 clone · headers
+    const mk = (status, body) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: () => Promise.resolve(JSON.parse(body)), text: () => Promise.resolve(body), clone: () => mk(status, body) });
+    const res = (status, body) => Promise.resolve(mk(status, body));
     if (f === '_shadow') { files._shadowRecs = (files._shadowRecs || []).concat([JSON.parse(o.body)]); return res(201, '{}'); }
     if (!f) return res(404, '{}');
     const F = files[f];
