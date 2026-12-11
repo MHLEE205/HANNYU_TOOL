@@ -85,7 +85,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.109", page.title().endswith("v0.3.109"), page.title())
+            ok("판 0.3.110", page.title().endswith("v0.3.110"), page.title())
             page.evaluate("() => { if (!C01.state.me) C01.state.me = {code: 'STAFF_A', email: 'staff_a@example.invalid', name: 'STAFF_A'}; window.confirm = () => true; }")
             keyof = "cid => { let k = null; C01.state.jik.ivs.forEach(iv => iv.rows.forEach(r => { if (r.container_id === cid) k = document.querySelector('tr.c01-row[data-key*=\"' + r.ct + '\"]') ? document.querySelector('tr.c01-row[data-key*=\"' + r.ct + '\"]').getAttribute('data-key') : null; })); return k; }"
             k = page.evaluate(keyof, cid)

@@ -27,7 +27,7 @@ def main():
     blk = s[i:i + 500]
     ok("R2 写真後送 = PHOTO 뺌 · extra_table", "later(st)" in blk and "k !== 'PHOTO'" in blk and "rq.extra_table = rq.extra.slice()" in blk)
     v = (TOOL / "js" / "config.js").read_text(encoding="utf-8")
-    ok("R3 판 0.3.107", "version: '0.3.109'" in v)
+    ok("R3 판 0.3.107", "version: '0.3.110'" in v)
     print(json.dumps({"ok": sum(RES), "ng": len(RES) - sum(RES)}))
     sys.exit(0 if all(RES) else 1)
 

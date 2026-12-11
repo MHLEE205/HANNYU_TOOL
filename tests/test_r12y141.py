@@ -95,7 +95,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.108", page.title().endswith("v0.3.109"), page.title())
+            ok("판 0.3.108", page.title().endswith("v0.3.110"), page.title())
             ok("S1 slotOrder = seq 순 (배열 순서와 다름)", page.evaluate("ivn => C01.slotOrder(C01.state.jik.ivs.find(x => x.iv_no === ivn)).map(s => s.slot_guid)", IV) == seq_order
                and seq_order != [s["slot_guid"] for s in iv["slots"]], seq_order)
             keyjs = 'ct => [...document.querySelectorAll("tbody[data-iv=\'%s\'] tr.c01-row")].map(t => t.getAttribute("data-key")).find(k => k && k.includes(ct))' % IV

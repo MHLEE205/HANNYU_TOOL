@@ -169,7 +169,8 @@ window.C01 = window.C01 || {};
     Object.keys(d).forEach(function (f) { var w = (d[f] || {}).why; if (w && whys.indexOf(w) < 0) whys.push(w); });
     var cur = function (f) { return row ? (f === 'slot' ? row.slot_guid : row[f]) : null; };
     var show = function (f, v) { return f === 'slot' ? idiffSlotText(iv, v) : (v == null || v === '' ? '（空）' : String(v)); };
-    var h = '<div class="c01-hold c01-idiff"><div><span class="k">理由</span> ' + esc(whys.map(function (w) { return (IDIFF_WHY[w] || w) + (w === 'compass_edited' ? idiffWhoText(d) : '') + (w === 'rebook' ? idiffRebookText(d) : ''); }).join(' · ') || '入力値と新しい値が違います') + '</div>' +
+    var h = '<div class="c01-hold c01-idiff">' + (q.cut_passed ? '<div class="c01-cutpast-note"><span class="c01-cutpast">CUT 経過</span> CY CUT（' + esc(md(q.cut_passed)) + '）が過ぎた IV です。COMPASS の値が確定値と違う間、7 日までこのカードを残します。COMPASS を直すと消えます。</div>' : '') +   /* v0.3.110 (R12Y155 · D-269 · 決定 #484) */
+      '<div><span class="k">理由</span> ' + esc(whys.map(function (w) { return (IDIFF_WHY[w] || w) + (w === 'compass_edited' ? idiffWhoText(d) : '') + (w === 'rebook' ? idiffRebookText(d) : ''); }).join(' · ') || '入力値と新しい値が違います') + '</div>' +
       '<table class="c01-same c01-idtab" id="q-idtab"><thead><tr><th></th><th>Compass入力値</th><th>新しい値</th></tr></thead><tbody>';
     IDIFF_FIELDS.forEach(function (fl) {
       var f = fl[0], x = d[f];
@@ -3379,7 +3380,7 @@ window.C01 = window.C01 || {};
         var last = cd.items.map(function (y) { return queueState(y, ov); }).filter(function (st) { return st.done; })[0] || {};
         return '<button class="c01-item' + (on ? ' on' : '') + (cd.done ? ' done' : '') + '" data-q="' + esc(x.queue_id) + '" data-card="' + esc(cd.key) + '">' +
           '<span class="r1">' + cd.kinds.map(function (k) { return '<span class="k" style="color:' + KIND[k].color + '">' + esc(kindLabel(k)) + '</span>'; }).join('<span class="t2"> · </span>') +
-          '<span class="c01-flex"></span><span class="cy">CY ' + esc(md(x.cy_cut) || '—') + '</span></span>' +
+          '<span class="c01-flex"></span>' + (x.cut_passed ? '<span class="c01-cutpast" title="CY CUT が過ぎた IV です（COMPASS の値が確定値と違う間 7 日まで表示）">CUT 経過</span>' : '') + '<span class="cy">CY ' + esc(md(x.cy_cut) || '—') + '</span></span>' +   /* v0.3.110 (R12Y155 · D-269 · エンジン queue cut_passed) */
           '<span class="mono t">' + esc(rcCard(cd) ? rcTitle(cd) : x.kind === '写真のCT' ? 'CT 不明の写真 ' + (x.files || []).length + '枚' : (x.kind === '未分類FAX' || x.kind === HOLD) ? ((x.files || [])[0] || {}).name || 'FAX' : (x.ct || '（CT 不明）')) + '</span>' +
           '<span class="s">' + esc((x.iv_no ? x.iv_no + ' · ' : (x.kind === HOLD && (x.candidates || []).length ? '候補 ' + x.candidates.join(' / ') + ' · ' : '')) + flds.join('・') + (x.issuer ? ' · ' + x.issuer : '') +
             ((x.kind === '未分類FAX' || x.kind === HOLD) && x.received_at ? '受信 ' + md(String(x.received_at).slice(0, 10)) : '') + (cd.items.length > 1 && !rcCard(cd) ? ' · ' + cd.items.length + '項目' : '')) + '</span>' +

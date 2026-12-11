@@ -2,6 +2,13 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.110 (2026-12-11) — R12Y155: CY CUT が過ぎた IV の 「入力後の差異」 = 「CUT 経過」 表示 (D-269 · 決定 #484)
+
+- エンジン v0.5.253 (`out_input_diff_past_cut_days`) が CY CUT の過ぎた IV でも COMPASS の値 · 枠が確定値と違う間 (7 日まで) 「入力後の差異」 カードを出す (queue `cut_passed` = CY CUT の日)。
+- `app.js` 確認・入力 の一覧: `cut_passed` があるカード = 「CUT 経過」 の印 · カード本文 = 「CY CUT（月/日）が過ぎた IV です。COMPASS の値が確定値と違う間、7 日までこのカードを残します。COMPASS を直すと消えます。」 1 行。`cut_passed` が無いカードは 今までどおり。
+- `app.css` `.c01-cutpast` · `.c01-cutpast-note`。
+- 試験 `tests/test_r12y155.py` (5) · 版の文字列。
+
 ## 0.3.109 (2026-12-10) — R12Y145: 読めなかった値 (手入力 カード) の行で 実況表の横の窓に 「✎ 修正」 が無かった (職員の問い合わせ)
 
 - `app.js` `renderPanel()`: その項目に まだ開いている 手入力 カードがあると 「読めませんでした — 確認・入力 で…」 の文だけで ✎ 修正 ボタンが無かった → ほかの項目と同じ ✎ 修正 (「読めませんでした」 の印 + 案内 1 行)。
