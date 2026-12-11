@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 TOOL = Path(__file__).resolve().parent.parent
 RES = {"checks": [], "console_errors": []}
-IV_PAST = "FAK9901-01"                      # 가명 IV (実況表에 없음)
+IV_PAST = "FAK9901-01"                      # 가명 IV (実況表 에 없음)
 QID_PAST, QID_NOW = "f0e1a0000000155a", "f0e1a0000000155b"
 
 
