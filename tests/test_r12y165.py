@@ -85,7 +85,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.112", page.title().endswith("v0.3.112"), page.title())
+            ok("판 0.3.113", page.title().endswith("v0.3.113"), page.title())
             btns = page.locator(".c01-docbtn")
             pick = None
             for j in range(btns.count()):

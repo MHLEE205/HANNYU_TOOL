@@ -1831,7 +1831,9 @@ window.C01 = window.C01 || {};
   function editQid(row, fd) { var k = 'edit|' + row.container_id + '|' + fd; return hkey(k) + hkey(k + '|2'); }
   /* v0.3.75 (R12Y22 Part 1): エンジン v0.5.168 (out_diff_skip_not_counted) が 値の違い から外した値 (判定に使わない値 · 形式に合わない手書き など) —
      消さずに 行の値の下へ 折りたたみ 「判定に使わない値 n」 (開くと 出所 · 値 · 理由)。行に unused_vals が無い = 何も出さない (今までどおり) */
-  var UNUSED_WHY = { seal_pattern_unresolved_not_counted: '船会社のシール番号の形式に合わない', seal_confusable_not_counted: '似た字だけ一致' };
+  /* v0.3.113 (R12Y170): body_sibling_ct (エンジン v0.5.261) · seal_format_only (v0.5.262) の理由を追加 · 知らない理由は今までどおり 「判定に使わない」 */
+  var UNUSED_WHY = { seal_pattern_unresolved_not_counted: '船会社のシール番号の形式に合わない', seal_confusable_not_counted: '似た字だけ一致',
+    body_sibling_ct: '同じブッキングの別の行の CT', seal_format_only: '区切り記号（空白・ハイフン）だけ違う' };
   function unusedHtml(row, fd) {
     var xs = ((row && row.unused_vals) || []).filter(function (u) { return u && u.field === fd; });
     if (!xs.length) return '';

@@ -80,7 +80,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.112", page.title().endswith("v0.3.112"), page.title())
+            ok("판 0.3.113", page.title().endswith("v0.3.113"), page.title())
             page.evaluate("q => { C01.state.view = 'input'; C01.state.qkind = 'all'; C01.state.qsel = q; C01.app.render(); }", QID_X)
             page.wait_for_timeout(300)
             main = page.locator("#c01-main").inner_text()

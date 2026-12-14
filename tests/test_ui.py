@@ -785,7 +785,7 @@ def r7x_checks(page, ctx, root, shots):
 def compass_r7x_checks(page):
     """v0.3.24 (R7X Part D): CT 빈 칸 예정값 = PLAN (警告 없음 · PATCH 에 들어감) · 形態 = NOINPUT · opts 없으면 옛 결과 (DIFF + EXISTING_DIFF)."""
     r = page.evaluate("""() => {
-      const row = {container_id: 'c1', ct: 'TSTU0000001', seal: 'S1', n_w: 21000, t_w: 3800, bales: 20, status: '自動OK', packer: 'P', plant: '', item: '', ct_id: 'g1'};
+      const row = {container_id: 'c1', ct: 'TSTU0000009', seal: 'S1', n_w: 21000, t_w: 3800, bales: 20, status: '自動OK', packer: 'P', plant: '', item: '', ct_id: 'g1'};
       const cell = {'@odata.etag': 'W/1', crcf9_container_no: null, crcf9_seal_no: null, crcf9_n_w: 23000, crcf9_g_w: 23000, crcf9_t_w: null, crcf9_quantity: null, crcf9_type: '42GP'};
       const a = C01.compass.compareIv('X', [row], {g1: cell}, {}, {plan_fill: true, type_input: false});
       const b = C01.compass.compareIv('X', [row], {g1: cell}, {}, null);
@@ -1965,9 +1965,9 @@ def r8g_checks(page, root, shots):
     hq["resolved"] = None
     if hq.get("files"):
         hq["files"][0]["rotation"] = {"1": 180}
-    hq["fax_read"] = {"ct": ["TSTU0000001"], "pages": [{"file": None, "page": 1, "rotation": 180, "doc_type": "hannyuhyo", "issuer": "テスト商店",
+    hq["fax_read"] = {"ct": ["TSTU0000009"], "pages": [{"file": None, "page": 1, "rotation": 180, "doc_type": "hannyuhyo", "issuer": "テスト商店",
                                                         "fax_from": "(株)テスト本社", "bkg": ["TSTBKG0001"],
-                                                        "rows": [{"ct": "TSTU0000001", "seal": "TS0001", "n_w": 1000, "t_w": 3000, "bales": 20}]}]}
+                                                        "rows": [{"ct": "TSTU0000009", "seal": "TS0001", "n_w": 1000, "t_w": 3000, "bales": 20}]}]}
     qp.write_text(dump(q2), encoding="utf-8")
     page.click("#tab-main")
     page.evaluate("() => { C01.app.tick(); }")
@@ -1976,7 +1976,7 @@ def r8g_checks(page, root, shots):
     page.wait_for_selector(".c01-holdread")
     t = page.locator(".c01-holdread").inner_text()
     ok("R8G 業者・IV未定 = 엔진이 읽은 값 표 (搬入票 · 발행 · FAX 送信元 · BKG · CT · シール · 重量 · ベール 20)",
-       all(x in t for x in ("エンジンが読んだ値", "搬入票", "テスト商店", "(株)テスト本社", "TSTBKG0001", "TSTU0000001", "TS0001", "20")), t)
+       all(x in t for x in ("エンジンが読んだ値", "搬入票", "テスト商店", "(株)テスト本社", "TSTBKG0001", "TSTU0000009", "TS0001", "20")), t)
     if hq.get("files"):
         ok("R8G 파일 rotation 180 = 向き補正 180°", page.locator("#q-autorot").count() == 1 and "180" in page.locator("#q-autorot").inner_text(), "")
     page.screenshot(path=str(shots / "r8g_hold_read.png"))
@@ -4083,6 +4083,15 @@ def r12y22_checks(page, root, shots):
     ok("R12Y22 その欄に無い · unused_vals 無し · 行 null = 空", got[2] is None and got[3] == "" and got[4] == "", got[2:5])
     ok("R12Y22 文字は esc (タグにならない)", "<b>" not in got[5] and "&lt;b&gt;" in got[5] and "&lt;i&gt;" in got[5], got[5])
     page.screenshot(path=str(shots / "r12y22_unused.png"))
+    # v0.3.113 (R12Y170): 理由 2 つ追加 (body_sibling_ct · seal_format_only) · 知らない理由 = 今までどおり
+    row2 = {"unused_vals": [{"field": "ct", "src": "本文", "value": "TSTU0000009", "why": "body_sibling_ct"},
+                            {"field": "seal", "src": "搬入票", "value": "XX-12", "why": "seal_format_only"},
+                            {"field": "seal", "src": "写真", "value": "XX13", "why": "new_unknown_why"}]}
+    got2 = page.evaluate("""a => ['ct', 'seal'].map(function (f) { var d = document.createElement('div'); d.innerHTML = C01.unusedHtml(a[0], f);
+        return [].map.call(d.querySelectorAll('li'), function (l) { return l.textContent; }); })""", [row2])
+    ok("R12Y170 body_sibling_ct = 同じブッキングの別の行の CT", got2[0] == ["本文 TSTU0000009 同じブッキングの別の行の CT"], got2[0])
+    ok("R12Y170 seal_format_only = 区切り記号 · 知らない理由 = 判定に使わない",
+       got2[1] == ["搬入票 XX-12 区切り記号（空白・ハイフン）だけ違う", "写真 XX13 判定に使わない"], got2[1])
 
 
 def r10x_checks(page, root, shots, engine_frz):
@@ -4702,11 +4711,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.112", page.title() == "LEENAI C-01 搬入票 v0.3.112", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.113", page.title() == "LEENAI C-01 搬入票 v0.3.113", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.112" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.113" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),
