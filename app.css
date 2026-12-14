@@ -769,3 +769,17 @@ button.c01-csend-dom { min-height: 30px; display: inline-flex; align-items: cent
 .c01-plater-match { margin-left: 6px; padding: 1px 6px; font-size: 11px; background: #e9f7ec; border: 1px solid #3c9a52; border-radius: 4px; color: #1f6a32; }
 .c01-plater-differ { margin-left: 6px; padding: 1px 6px; font-size: 12px; font-weight: bold; background: #ffe6e6; border: 1px solid #d22; border-radius: 4px; color: #b00; }
 .c01-plater-tbl th, .c01-plater-tbl td { padding: 3px 12px; text-align: left; } .c01-plater-tbl td.r { text-align: right; }
+/* v0.3.112 (R12Y165 · 改善依頼 No.1 · No.2): 📄 書類ページ — 拡大 · 移動は 書類を包む枠 (#dv-doc) を動かす · 印刷 = 原本 1 枚だけ */
+.c01-dv-doc { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.c01-dv-print { margin-left: 6px; width: auto; min-width: 72px; white-space: nowrap; flex: 0 0 auto; } .c01-dv-print:disabled { opacity: .5; cursor: default; }
+@media print {
+  @page { margin: 8mm; }
+  .c01-dv-body .c01-pv-top, .c01-dv-body .c01-pv-foot, .c01-dv-body .c01-pv-bar, .c01-dv-body .c01-pv-nav { display: none !important; }
+  html { background: #fff !important; }
+  .c01-dv-body { background: #fff !important; min-height: 0 !important; display: block !important; }
+  .c01-dv-body .c01-pv-main { padding: 0 !important; display: block !important; }
+  .c01-dv-body .c01-pv-stage-row { display: block !important; }
+  .c01-dv-body .c01-pv-stage { height: auto !important; min-height: 0 !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; overflow: visible !important; }
+  .c01-dv-body .c01-dv-doc { transform: none !important; height: auto !important; }
+  .c01-dv-body .c01-pv-img { max-width: 100% !important; max-height: 96vh !important; }
+}

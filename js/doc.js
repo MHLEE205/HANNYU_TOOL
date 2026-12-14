@@ -3,14 +3,17 @@
    - ログインしない · Graph を呼ばない: 元の画面 (window.opener = 同じオリジンの TOOL) に postMessage で頼み、見出しと書類 (Blob) を受け取る
    - 書類 = エンジンの rows[].docs (その行の値の出典 · ファイル + ページ) — PDF は その行のページだけ · 画像はそのまま · Excel は SharePoint で開く
    - 並び: 搬入票 → 計量伝票 → 納品書 · その他 → EIR → Excel (タブ)
-   - v0.3.77 (R12Y38 · #382 朴 改善依頼 ②): 「⟲ 90°」 「⟳ 90°」 「180°」 = 画面だけ (原本 · PDF は変えない) · このブラウザに覚える (js/sidedoc.js · 確認・入力 と同じ記憶) */
+   - v0.3.77 (R12Y38 · #382 朴 改善依頼 ②): 「⟲ 90°」 「⟳ 90°」 「180°」 = 画面だけ (原本 · PDF は変えない) · このブラウザに覚える (js/sidedoc.js · 確認・入力 と同じ記憶)
+   - v0.3.112 (R12Y165 · 改善依頼 No.2): 拡大 · 移動 = 写真タブと同じ部品 (js/zoompan.js · 引っ張って移動 · 拡大中は矢印キーで移動)。
+     動かすのは 書類を包む枠 (#dv-doc) だけ (書類の向き rotate はそのまま)。書類を切り替えても 倍率 · 位置はそのまま · 「全体表示」 = 元の大きさ
+   - v0.3.112 (R12Y165 · 改善依頼 No.1): 「🖨 印刷」 = いま表示している原本 1 枚だけ (PDF はその行のページ · 画面の枠 · ボタン · 拡大は印刷しない · app.css @media print) */
 'use strict';
 window.C01 = window.C01 || {};
 
 (function () {
   var THEMES = ['dark', 'light', 'leenai', 'focus'];
   var LABEL = { dark: '🌙 ダーク', light: '☀️ ライト', leenai: '🌿 LEENAI', focus: '🎯 FOCUS' };
-  var P = { k: '', head: null, idx: 0, files: {}, errs: {}, tries: 0, timer: null, gone: false, scale: 1, pdf: null };
+  var P = { k: '', head: null, idx: 0, files: {}, errs: {}, tries: 0, timer: null, gone: false, scale: 1, pdf: null, zp: null, zs: null };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -47,7 +50,7 @@ window.C01 = window.C01 || {};
     return P.pdf;
   }
   function renderPdf(i, d) {
-    var box = $('dv-stage');
+    var box = $('dv-doc');
     loadPdfJs().then(function (lib) { return lib.getDocument({ url: P.files[i] }).promise; }).then(function (doc) {
       var pg = Math.min(Math.max(+d.page || 1, 1), doc.numPages);
       return doc.getPage(pg).then(function (page) {
@@ -88,28 +91,35 @@ window.C01 = window.C01 || {};
     var i = ((P.idx % n) + n) % n;
     P.idx = i;
     var d = h.docs[i];
+    var isXl = /^(xlsx|xlsm|xls|csv)$/.test(d.ext || '');
+    var canPrint = !isXl && !!P.files[i] && !P.errs[i];
     $('pv-main').innerHTML =
       '<div class="c01-pv-bar c01-dv-tabs">' + h.docs.map(function (x, j) {
         return '<button class="c01-pv-kind' + (j === i ? ' big on' : '') + '" data-go="' + j + '" title="' + esc(x.name) + '">' + esc(x.kindText) + (x.page ? ' p' + x.page : '') + '</button>';
       }).join(' ') + '<span class="c01-pv-name">' + esc(d.name) + '</span><span class="t2" id="dv-pg"></span>' +
       (d.fields && d.fields.length ? '<span class="t2">値: ' + esc(d.fields.join('・')) + '</span>' : '') +
-      (C01.SideDoc && !/^(xlsx|xlsm|xls|csv)$/.test(d.ext || '') ? '<span class="c01-flex"></span>' + C01.SideDoc.rotBar('dv-rot', d) : '') + '</div>' +
+      '<span class="c01-flex"></span>' + (C01.SideDoc && !isXl ? C01.SideDoc.rotBar('dv-rot', d) : '') +
+      (C01.zoomBar && !isXl ? C01.zoomBar('dv-z') : '') +
+      (!isXl ? '<button class="c01-tool c01-dv-print" id="dv-print"' + (canPrint ? '' : ' disabled') + ' title="この原本 1 枚だけを印刷します（画面の枠 · ボタンは印刷しません）">🖨 印刷</button>' : '') + '</div>' +
       '<div class="c01-pv-stage-row"><button class="c01-pv-nav" id="pv-prev" aria-label="前の書類">‹</button>' +
-      '<div class="c01-pv-stage" id="dv-stage">' + stage(i, d) + '</div>' +
+      '<div class="c01-pv-stage c01-dv-stage" id="dv-stage"><div class="c01-dv-doc" id="dv-doc">' + stage(i, d) + '</div></div>' +
       '<button class="c01-pv-nav" id="pv-next" aria-label="次の書類">›</button></div>';
     P.scale = 1;
     $('pv-prev').onclick = function () { go(P.idx - 1); };
     $('pv-next').onclick = function () { go(P.idx + 1); };
     document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(+b.getAttribute('data-go')); }; });
-    var rotNow = function () { return C01.SideDoc ? C01.SideDoc.shownRot(d) : (+d.rot || 0); };
-    $('dv-stage').onwheel = function (e) {
-      var el = $('dv-stage').firstElementChild;
-      e.preventDefault(); P.scale = Math.max(1, Math.min(4, P.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-      if (el && el.tagName !== 'DIV') el.style.transform = 'scale(' + P.scale + ')' + (el.tagName === 'IMG' ? ' rotate(' + rotNow() + 'deg)' : '');
-    };
+    /* v0.3.112 (R12Y165 · No.2): 拡大 · 移動 — 書類を切り替えても · 書類が届いて描き直しても 倍率 · 位置を保つ (「全体表示」 · ダブルクリック = 元の大きさ) */
+    P.zp = null;
+    if (C01.ZoomPan && !isXl && $('dv-doc')) {
+      var keep = P.zs;
+      P.zp = new C01.ZoomPan($('dv-stage'), [$('dv-doc')], { onSwipe: function (k) { go(P.idx + k); }, onChange: function (s) { P.zs = s > 1 && P.zp ? { s: s, fx: P.zp.fx, fy: P.zp.fy } : null; } });
+      if (keep) { P.zp.s = keep.s; P.zp.fx = keep.fx; P.zp.fy = keep.fy; }
+      C01.zoomBind(P.zp, 'dv-z');
+    }
+    if ($('dv-print')) $('dv-print').onclick = function () { if (canPrint) window.print(); };
     if (C01.SideDoc && d.sha16 !== undefined) {               /* v0.3.77: 画像 · PDF = 共通の描き方 (エンジンの向き + 人の角度) · ⟲ ⟳ 180° */
       C01.SideDoc.bindRot('dv-rot', d, render);
-      if (d.ext !== 'xlsx' && d.ext !== 'xls' && d.ext !== 'xlsm' && d.ext !== 'csv' && P.files[i] && !P.errs[i]) C01.SideDoc.draw($('dv-stage'), d, P.files[i], null);
+      if (d.ext !== 'xlsx' && d.ext !== 'xls' && d.ext !== 'xlsm' && d.ext !== 'csv' && P.files[i] && !P.errs[i]) C01.SideDoc.draw($('dv-doc'), d, P.files[i], null);
       return;
     }
     if (d.ext === 'pdf' && P.files[i] && !P.errs[i]) renderPdf(i, d);
@@ -117,6 +127,7 @@ window.C01 = window.C01 || {};
   function go(i) { P.idx = i; render(); }
   document.addEventListener('keydown', function (e) {
     if (!P.head) return;
+    if (P.zp && P.zp.keyHandled(e)) return;                      /* v0.3.112: 拡大中 = 矢印キーで移動 · 1 倍 = 前へ / 次へ */
     if (e.key === 'ArrowLeft') { go(P.idx - 1); e.preventDefault(); }
     if (e.key === 'ArrowRight') { go(P.idx + 1); e.preventDefault(); }
   });

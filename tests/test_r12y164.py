@@ -1,4 +1,4 @@
-# ✦ Powered by LEENAI Automation System — v0.3.111 (R12Y164: 業者・IV未定 の添付が .xls だけ = 「ファイル準備中」 ではなく 「表示できません」 + 「搬入票ではない」)
+# ✦ Powered by LEENAI Automation System — v0.3.112 (R12Y164: 業者・IV未定 の添付が .xls だけ = 「ファイル準備中」 ではなく 「表示できません」 + 「搬入票ではない」)
 """Playwright · 가명 fixtures (tools/make_test_data.py) · serve_local (127.0.0.1) — 실제 SharePoint · Graph · COMPASS 호출 0. 확인:
  U1 엔진 files_unshown + files [path null · unshown] 카드 = 안내 「Excel（.xls）は画面に表示できません」 · 「ファイル準備中」 없음
  U2 원본 자리 = 「このファイルは画面に表示できません（이름）」 (「原本ファイルがありません」 아님)
@@ -80,7 +80,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.111", page.title().endswith("v0.3.111"), page.title())
+            ok("판 0.3.112", page.title().endswith("v0.3.112"), page.title())
             page.evaluate("q => { C01.state.view = 'input'; C01.state.qkind = 'all'; C01.state.qsel = q; C01.app.render(); }", QID_X)
             page.wait_for_timeout(300)
             main = page.locator("#c01-main").inner_text()

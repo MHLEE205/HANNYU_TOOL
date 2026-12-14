@@ -5,15 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- ✦ Powered by LEENAI Automation System — C-01 搬入票 TOOL 書類ページ (v0.3.23 · R7W Part B · photo.html と同じ方式 D-65)
      実況表 の 「📄」 を押すと 同じウィンドウの新しいタブで その行の値の出典書類 (その行のページだけ) を開く。搬入票 が先 · 計量伝票 · 納品書 · EIR · Excel はタブ。
-     データ・トークンはこのファイルに入れない: 書類は 元の画面 (実況表) から postMessage で受け取る (このタブではログインしない · Graph を呼ばない)。 -->
+     データ・トークンはこのファイルに入れない: 書類は 元の画面 (実況表) から postMessage で受け取る (このタブではログインしない · Graph を呼ばない)。
+     v0.3.112 (R12Y165 · 改善依頼 No.1 · No.2): 「🖨 印刷」 (原本 1 枚だけ) · 拡大 · 移動 (js/zoompan.js · 書類を切り替えても そのまま) -->
 <title>書類 — LEENAI C-01 搬入票</title>
 <link rel="stylesheet" href="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.css">
 <link rel="stylesheet" href="app.css">
 <script src="js/config.js"></script>
+<script src="js/zoompan.js"></script>
 <script src="js/sidedoc.js"></script>
 <script src="js/doc.js"></script>
 </head>
-<body class="c01-pv-body">
+<body class="c01-pv-body c01-dv-body">
 <header class="c01-pv-top">
   <div class="ln-logo">LEEN<span>AI</span></div>
   <span class="c01-pv-sys" id="pv-sys">C-01</span>
@@ -23,6 +25,6 @@
   <button class="ln-btn-ghost" id="pv-theme">🌙 ダーク</button>
 </header>
 <main class="c01-pv-main" id="pv-main"></main>
-<footer class="c01-pv-foot">← → で書類を切り替え · ホイールで拡大 · ⟲ ⟳ 180° = 画面だけ回す（原本は変えない · このブラウザに覚える） · ✦ Powered by LEENAI Automation System</footer>
+<footer class="c01-pv-foot">← → · ‹ › で書類を切り替え · ホイール · ＋ で拡大 · 拡大中は引っ張って移動（矢印キーでも） · 切り替えても倍率 · 位置はそのまま（「全体表示」 で元の大きさ） · 🖨 印刷 = この原本 1 枚だけ · ⟲ ⟳ 180° = 画面だけ回す（原本は変えない · このブラウザに覚える） · ✦ Powered by LEENAI Automation System</footer>
 </body>
 </html>
