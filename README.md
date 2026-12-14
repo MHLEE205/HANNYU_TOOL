@@ -54,6 +54,7 @@ python C:\LEENAI_C01_V2\tool\tools\serve_local.py --root C:\LEENAI_C01_V2\tool\f
 - `python tests/test_vleft_r12y81u1.py [--engine <엔진>]` — 「値の確認」 (엔진 fields_left) 확인 = 남은 칸마다 confirm_value · superseded 0 (v0.3.93 R12Y81U1 · #423)
 - `python tests/test_r12y145.py [--engine <엔진>]` — 読めなかった値 (手入力 카드) 칸도 실황표 옆 창 ✎ 修正 · 저장 = 그 카드 queue_id 의 manual_input (v0.3.109 R12Y145 · 직원 문의)
 - `python tests/test_r12y155.py` — CY CUT 이 지난 IV 의 「入力後の差異」 카드 = 목록 · 본문 「CUT 経過」 표시 (v0.3.110 R12Y155 · D-269)
+- `python tests/test_r12y164.py` — 業者・IV未定 의 첨부가 .xls 뿐 = 「表示できません」 안내 · 「搬入票ではない」 버튼 (v0.3.111 R12Y164)
 - `python tests/test_inspdoc_r12y84u4.py [--engine <엔진>]` — 「検査書類（COTECNA）」 카드 선택 (insp_doc · 元に戻す · 버튼 이름 3곳) (v0.3.94 R12Y84U4 · #425)
 - `python tests/test_customs_r12y84u12.py` — 통관 송부 S/I Excel 첨부 (LOTOS TOKYO 만 · 항상 · 못 만듦 = PDF 만 + 노랑 · S/I 밖 낱말 검사 · 첨부 목록 대조 · 인터넷 = SheetJS CDN) (v0.3.95 R12Y84U12 · #445)
 - `python tests/test_graph.py` — graph 모드 시험 (가짜 Graph · 가명 · 실제 SharePoint 호출 0)

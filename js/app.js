@@ -3451,6 +3451,9 @@ window.C01 = window.C01 || {};
         html += '<p class="c01-note2 c01-nodoc" id="q-samenodoc">FAX の行の原本がまだ分かりません（エンジンの出力に この行の書類がありません）— 写真と 下の値で確認してください</p>';
       } else if (DOC_KINDS[q.kind] && q.kind !== '未分類FAX' && q.kind !== HOLD) {
         html += '<p class="c01-note2 c01-nodoc" id="q-nodoc">搬入票なし（待ち）' + (fInfo.cands > CAND_MAX ? ' — この IV に行の決まっていない書類が ' + fInfo.cands + '件あります（候補にしません）' : '') + '</p>';
+      } else if ((q.files_unshown || []).length) {                     /* v0.3.111 (R12Y164): .xls 等 = 画面に出さない形式 (エンジン files_unshown · files[].unshown) */
+        html += '<p class="c01-note2" id="q-unshownfile">このファイルは画面に表示できません（' +
+          esc((q.files || []).filter(function (x) { return x && x.unshown; }).map(function (x) { return x.name || ''; }).join(' · ')) + '）</p>';
       } else {
         html += '<p class="c01-note2">原本ファイルがありません</p>';
       }
@@ -4173,6 +4176,13 @@ window.C01 = window.C01 || {};
       '<div><span class="k">送信元</span> <span class="mono">' + esc(mi.from || '—') + '</span></div>' +
       ((mi.attach || []).length ? '<div><span class="k">添付</span> ' + esc(mi.attach.slice(0, 8).join(' · ') + (mi.attach.length > 8 ? ' …' : '')) + '</div>' : '') + '</div>';
     if (q.files_pending) h += '<p class="c01-warn2" id="q-filespending">ファイル準備中 — エンジンが次の出力でファイルを置きます（件名 · 添付名で判断できる時は そのまま連結 · 登録できます）</p>';
+    /* v0.3.111 (R12Y164): 添付が 画面に出さない形式 (.xls 等 · エンジン files_unshown) だけ = 「準備中」 ではない */
+    if ((q.files_unshown || []).length) {
+      var ux = q.files_unshown.map(function (e) { return '.' + String(e); });
+      var xl = q.files_unshown.every(function (e) { return e === 'xls'; });
+      h += '<p class="c01-note2" id="q-filesunshown">' + (xl ? 'Excel（.xls）' : esc(ux.join(' · '))) + ' は画面に表示できません — 搬入票ではない可能性があります' +
+        '（添付名で確認 · 搬入票でなければ 「搬入票ではない」 を押してください）</p>';
+    }
     if (q.more_files) h += '<p class="c01-note2" id="q-morefiles">ほか ' + (+q.more_files) + ' 枚（全部で ' + (+q.files_total || 0) + '）— 連結 · 登録すると 全部を読みます</p>';
     if (q.zip_entries_n) h += '<details class="c01-zipents" id="q-zipents"><summary>ZIP の中身 ' + (+q.zip_entries_n) + ' 件（まだ読んでいません · 見るだけ）</summary><ul>' +
       (q.zip_entries || []).map(function (e) { return '<li>' + esc(e.name || '') + ' <span class="t2">' + esc(e.kind || '') + '</span></li>'; }).join('') + '</ul>' +

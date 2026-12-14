@@ -2,6 +2,13 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.111 (2026-12-14) — R12Y164: 業者・IV未定 の添付が .xls だけ = 「ファイル準備中」 ではなく 「表示できません」 + 「搬入票ではない」
+
+- エンジン v0.5.259 (`out_hold_unshown_kind`) が 画面に出さない形式 (.xls · .doc · .db) だけのカードに `files_unshown` と ファイル (path なし · `unshown`) を出す。
+- `app.js` `holdMailInfo()`: `files_unshown` = 「Excel（.xls）は画面に表示できません — 搬入票ではない可能性があります（添付名で確認 · 搬入票でなければ 「搬入票ではない」 を押してください）」。
+  原本の所 = 「このファイルは画面に表示できません（名前）」。ファイルに sha16 があるので 「搬入票ではない」 ボタンが出る (前は ファイル 0 で出なかった)。
+- 試験 `tests/test_r12y164.py` (6) · 版の文字列。
+
 ## 0.3.110 (2026-12-11) — R12Y155: CY CUT が過ぎた IV の 「入力後の差異」 = 「CUT 経過」 表示 (D-269 · 決定 #484)
 
 - エンジン v0.5.253 (`out_input_diff_past_cut_days`) が CY CUT の過ぎた IV でも COMPASS の値 · 枠が確定値と違う間 (7 日まで) 「入力後の差異」 カードを出す (queue `cut_passed` = CY CUT の日)。
