@@ -4163,6 +4163,41 @@ def r12y22_checks(page, root, shots):
     src_ = (TOOL / "js" / "app.js").read_text(encoding="utf-8")
     ok("R12Y178U2 当社の積込写真ではない · 이유 6 · 확인 창 · kind not_ours_photo",
        "当社の積込写真ではない" in src_ and "['claim', 'クレーム']" in src_ and "本当に対象外ですか" in src_ and "kind: 'not_ours_photo'" in src_, "")
+    # v0.3.117 (R12Y181 Part 1): info PRICE_WEIGHT_SKIPPED_MIXED_GRADE = UNIT_PRICE_DIFF 바로 뒤에 한 줄 + 할 일 · 없음 = 그대로
+    got6 = page.evaluate("""() => [C01.reasonInfos({reasons: ['NO_SLOT', 'UNIT_PRICE_DIFF'], info: ['PRICE_WEIGHT_SKIPPED_MIXED_GRADE']}, []).map(x => [x.code, x.desc, x.todo]),
+        C01.reasonInfos({reasons: ['UNIT_PRICE_DIFF'], info: []}, []).map(x => x.code),
+        C01.reasonInfos({reasons: ['UNIT_PRICE_DIFF']}, []).map(x => x.code)]""")
+    ok("R12Y181 品名 섞임 = UNIT_PRICE_DIFF 뒤 한 줄 · 할 일", [x[0] for x in got6[0]] == ["NO_SLOT", "UNIT_PRICE_DIFF", "PRICE_WEIGHT_SKIPPED_MIXED_GRADE"]
+       and got6[0][2][1] == "品名が違う（または書類に品名が無い）ため、重さで単価を決めていません。" and got6[0][2][2] == "原本の品名と枠の契約を確認して枠を選ぶ", got6[0])
+    ok("R12Y181 info 없음 = 그대로", got6[1] == ["UNIT_PRICE_DIFF"] and got6[2] == ["UNIT_PRICE_DIFF"], got6[1:])
+    # 옆 창 (요確認) 그림: UNIT_PRICE_DIFF 줄 하나에 info 를 넣고 열어 봄 (가명 데이터)
+    jp_ = root / "_data" / "jikkyou.json"
+    jt0 = jp_.read_text(encoding="utf-8")
+    j6 = json.loads(jt0)
+    hit = None
+    for iv6 in j6["ivs"]:
+        for r6 in iv6["rows"]:
+            if hit is None and r6.get("ct") and r6.get("status") == "再確認":
+                r6["reasons"], r6["info"], r6["slot_guid"], r6["unit_price_cands"] = ["UNIT_PRICE_DIFF"], ["PRICE_WEIGHT_SKIPPED_MIXED_GRADE"], None, 2
+                hit = (iv6, r6)
+    if hit is None:
+        ok("R12Y181 옆 창 시험 줄 있음", False, "")
+        return
+    jp_.write_text(json.dumps(j6, ensure_ascii=False, indent=1) + chr(10), encoding="utf-8")
+    page.evaluate("C01.app.tick()")
+    page.wait_for_timeout(500)
+    page.click("#tab-main")
+    iv6, r6 = hit
+    page.evaluate("k => { C01.state.sel = k; C01.app.render(); }", iv6["iv_no"] + "|" + (r6["ct"] or r6["container_id"]) + "|" + (r6.get("packer") or iv6.get("packer") or ""))
+    page.wait_for_selector(".c01-side")
+    st6 = page.locator(".c01-side .c01-reason").first.inner_text()
+    ok("R12Y181 옆 창 = 単価 줄 + 品名 줄 (할 일 ?)", "同じ条件で単価・契約が違う枠があります。" in st6 and "品名が違う（または書類に品名が無い）ため、重さで単価を決めていません。" in st6
+       and page.locator(".c01-side .c01-rq[data-todo='原本の品名と枠の契約を確認して枠を選ぶ']").count() == 1, st6[:200])
+    page.screenshot(path=str(shots / "r12y181_mixed_grade_panel.png"))
+    page.evaluate("C01.state.sel = null; C01.app.render()")
+    jp_.write_text(jt0, encoding="utf-8")
+    page.evaluate("C01.app.tick()")
+    page.wait_for_timeout(300)
 
 
 def r10x_checks(page, root, shots, engine_frz):
@@ -4782,11 +4817,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.116", page.title() == "LEENAI C-01 搬入票 v0.3.116", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.117", page.title() == "LEENAI C-01 搬入票 v0.3.117", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.116" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.117" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),

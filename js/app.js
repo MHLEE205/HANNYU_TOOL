@@ -80,10 +80,18 @@ window.C01 = window.C01 || {};
     return { code: 'MIN_SOURCES', short: REASON_SHORT.MIN_SOURCES || 'MIN_SOURCES', link: true,
       desc: who + 'だけの値です（' + item + '）。確認が必要です。', todo: '原本を見て値が合っていれば「確認する」。違えば ✎ 修正。' };
   }
+  /* v0.3.117 (R12Y181 Part 1 · エンジン v0.5.270 out_price_weight_mixed_info): 品名が違う · 書類に品名が無い ため 重さで単価を決めなかった行 = 理由の欄に 1 行 */
+  var MIXED_GRADE = { code: 'PRICE_WEIGHT_SKIPPED_MIXED_GRADE', short: '単価', desc: '品名が違う（または書類に品名が無い）ため、重さで単価を決めていません。',
+    todo: '原本の品名と枠の契約を確認して枠を選ぶ' };
   function reasonInfos(r, qs) {
     var rt = reasonTexts(r);
     var ls = linkSingleInfo(r);
-    return (r.reasons || []).map(function (c, i) { return (c === 'MIN_SOURCES' && ls) || reasonInfo(c, r, qs) || { code: c, short: REASON_SHORT[c] || c, desc: rt[i] || c, todo: '' }; });
+    var out = (r.reasons || []).map(function (c, i) { return (c === 'MIN_SOURCES' && ls) || reasonInfo(c, r, qs) || { code: c, short: REASON_SHORT[c] || c, desc: rt[i] || c, todo: '' }; });
+    if ((r.info || []).indexOf(MIXED_GRADE.code) >= 0) {
+      var at = (r.reasons || []).indexOf('UNIT_PRICE_DIFF');
+      out.splice(at >= 0 ? at + 1 : out.length, 0, MIXED_GRADE);
+    }
+    return out;
   }
   /* 説明 1 行 + 「?」 (やること: hover = title · クリック / タッチ = その横に 1 行) */
   function reasonLine(ri) {
@@ -3782,6 +3790,7 @@ window.C01 = window.C01 || {};
     return w + 'の BKG に 1 文字違い（' + rd + ' → ' + (h.bkg_no || '') + '）';
   }
   C01.bkgHintText = bkgHintText;      /* 試験用 */
+  C01.reasonInfos = reasonInfos;      /* 試験用 (v0.3.117) */
   function bkgHintHtml(q, st) {
     var h = bkgHintOf(q);
     if (!h || (st && st.done)) return '';

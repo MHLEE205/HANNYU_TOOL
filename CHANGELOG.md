@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.117 (2026-12-15) — R12Y181: 品名が違う（または書類に品名が無い）ため 重さで単価を決めなかった行の 理由 1 行
+
+- `js/app.js` `reasonInfos`: エンジン v0.5.270 (`out_price_weight_mixed_info`) の 行 info `PRICE_WEIGHT_SKIPPED_MIXED_GRADE` がある時だけ、
+  「単価・契約が違う枠」 の次に 1 行 「品名が違う（または書類に品名が無い）ため、重さで単価を決めていません。」 · やること 「原本の品名と枠の契約を確認して枠を選ぶ」。
+- 無い時は今までどおり · 件数 · 判定は変わらない。試験 `tests/test_ui.py` r12y22_checks に 3 つ · 版の文字列。
+
 ## 0.3.116 (2026-12-15) — R12Y178U2: 「写真・IV未定」 カード (業者・IV未定 のうち 業者ファイルが全部写真)
 
 - `js/app.js` `photoHold` · `qkind` · `photoRowHtml` · `photoPick` · `notOursPhoto`: エンジン v0.5.266 `photo_card` (スイッチ `out_hold_photo_card`) がある 業者・IV未定 カード =
