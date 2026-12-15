@@ -783,3 +783,6 @@ button.c01-csend-dom { min-height: 30px; display: inline-flex; align-items: cent
   .c01-dv-body .c01-dv-doc { transform: none !important; height: auto !important; }
   .c01-dv-body .c01-pv-img { max-width: 100% !important; max-height: 96vh !important; }
 }
+/* v0.3.115 (R12Y178U1): 業者・IV未定 BKG 1 文字違い = 黄色の 1 行 */
+.c01-bkghint { background: #fff3cd; color: #6a4f00; border: 1px solid #e0b400; border-radius: 6px; padding: 6px 10px; margin: 0 0 8px; font-weight: 600; font-size: 13px; }
+.c01-bkghint .c01-chip { margin-left: 4px; }

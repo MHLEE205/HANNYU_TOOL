@@ -632,6 +632,51 @@ def r7w_checks(page, ctx, root, shots):
     un = [x for x in actions(root) if x["action_id"] not in ids0 and x["action"] == "undo"]
     ok("D 元に戻す = undo (value.action_id = link_iv)", len(un) == 1 and un[0]["value"]["action_id"] == new[0]["action_id"], un)
     page.remove_listener("dialog", acc)
+    # v0.3.115 (R12Y178U1 Part 2): bkg_hint = 노랑 한 줄 · 후보 IV 단추 · IVに連結 기본값 · 사진 있는 카드 「搬入票ではない」 확인 창 (취소 = 기록 0 · 이유 창 안 뜸)
+    qj2 = json.loads(qt0)
+    hq2 = next(x for x in qj2["items"] if x["kind"] == "業者・IV未定")
+    hq2["bkg_hint"] = {"iv_no": "TST2611-01", "bkg_no": "TSTBKG0001", "read": ["TSTBKGI001"], "where": ["subject", "body"], "photos": 2}
+    qp.write_text(dump(qj2), encoding="utf-8")
+    page.evaluate("C01.app.tick()")
+    page.wait_for_timeout(400)
+    page.evaluate("q => { C01.state.qvals = {}; C01.state.view = 'input'; C01.state.qkind = 'all'; C01.state.qsel = q; C01.app.render(); }", hq2["queue_id"])
+    page.wait_for_selector(".c01-bkghint")
+    bt = page.locator(".c01-bkghint").inner_text()
+    ok("R12Y178U1 노랑 한 줄 = 件名の BKG に 1 文字違い + 후보 IV 단추", "件名の BKG に 1 文字違い（TSTBKGI001 → TSTBKG0001）" in bt
+       and page.locator(".c01-bkghint [data-linkiv='TST2611-01']").count() == 1, bt)
+    ok("R12Y178U1 IVに連結 기본값 = 후보 IV (칸 목록 보임 · 연결은 아직)", page.locator("#link-iv").input_value() == "TST2611-01"
+       and page.locator("input[name='link-slot']").count() >= 2 and page.locator("#q-submit").is_disabled(), page.locator("#link-iv").input_value())
+    page.screenshot(path=str(shots / "r12y178u1_bkg_hint.png"))
+    ids1 = {x["action_id"] for x in actions(root)}
+    dl2 = []
+
+    def nope(d):
+        dl2.append(d.message)
+        d.dismiss()
+    page.on("dialog", nope)
+    page.click("#q-notours")
+    page.wait_for_timeout(400)
+    page.remove_listener("dialog", nope)
+    ok("R12Y178U1 「搬入票ではない」 = 확인 창 · 취소면 기록 0 · 이유 창 안 뜸",
+       len(dl2) == 1 and "この写真は TST2611-01 の候補です。本当に搬入票ではないですか？" in dl2[0]
+       and not [x for x in actions(root) if x["action_id"] not in ids1] and page.locator("#c01-nhok").count() == 0, [dl2])
+    hq2["bkg_hint"]["photos"] = 0
+    qp.write_text(dump(qj2), encoding="utf-8")
+    page.evaluate("C01.app.tick()")
+    page.wait_for_timeout(400)
+    page.evaluate("q => { C01.state.qsel = q; C01.app.render(); }", hq2["queue_id"])
+    dl3 = []
+
+    def nope3(d):
+        dl3.append(d.message)
+        d.dismiss()
+    page.on("dialog", nope3)
+    page.click("#q-notours")
+    page.wait_for_timeout(300)
+    page.remove_listener("dialog", nope3)
+    ok("R12Y178U1 사진 0 = 확인 창 없음 (이유 창 그대로)", not dl3 and page.locator("#c01-nhok").count() == 1, dl3)
+    if page.locator("#c01-nhno").count():
+        page.click("#c01-nhno")
     page.evaluate("C01.RULES.linkIv = false; C01.state.qkind = 'all'")
     qp.write_text(qt0, encoding="utf-8")
     page.click("#tab-main")
@@ -4097,6 +4142,13 @@ def r12y22_checks(page, root, shots):
         C01.weakHintText({kind: '写真のCT'}), C01.weakHintText({kind: '手入力', weak_hint: {ct: 'TSTU0000009', ct_tail: '0009'}})]""")
     ok("R12Y176 weak_hint 文 = CT 끝 4 자리 · 「同じブッキングの別の行」", got3[0] is not None and "（CT …0009）" in got3[0] and got3[0].startswith("同じブッキングの別の行"), got3[0])
     ok("R12Y176 weak_hint 없음 · 다른 종류 = null", got3[1] is None and got3[2] is None, got3[1:])
+    # v0.3.115 (R12Y178U1 Part 2): 業者・IV未定 bkg_hint = 「件名の BKG に 1 文字違い（読んだ値 → ブッキング BKG）」 · 없음 · 다른 종류 = null
+    got4 = page.evaluate("""() => [C01.bkgHintText({kind: '業者・IV未定', bkg_hint: {iv_no: 'FAK0001', bkg_no: 'TSTBKG0001', read: ['TSTBKGI001'], where: ['subject', 'body'], photos: 9}}),
+        C01.bkgHintText({kind: '業者・IV未定'}), C01.bkgHintText({kind: '写真のCT', bkg_hint: {iv_no: 'FAK0001'}}),
+        C01.bkgHintText({kind: '業者・IV未定', bkg_hint: {iv_no: 'FAK0001', bkg_no: 'TSTBKG0001', read: ['TSTBKGI001'], where: ['name'], photos: 0}})]""")
+    ok("R12Y178U1 bkg_hint 문 = 件名 · 읽은 값 → BKG", got4[0] == "件名の BKG に 1 文字違い（TSTBKGI001 → TSTBKG0001）", got4[0])
+    ok("R12Y178U1 bkg_hint 없음 · 다른 종류 = null", got4[1] is None and got4[2] is None, got4[1:3])
+    ok("R12Y178U1 첨부 이름", got4[3] is not None and got4[3].startswith("添付ファイル名の BKG"), got4[3])
 
 
 def r10x_checks(page, root, shots, engine_frz):
@@ -4716,11 +4768,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.114", page.title() == "LEENAI C-01 搬入票 v0.3.114", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.115", page.title() == "LEENAI C-01 搬入票 v0.3.115", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.114" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.115" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),

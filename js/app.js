@@ -3508,6 +3508,7 @@ window.C01 = window.C01 || {};
         }).join('') + '</div>';
       }
       html += ACT_MARK + '<div class="c01-form-b">';
+      if (q.kind === HOLD) html += bkgHintHtml(q, st);              /* v0.3.115 (R12Y178U1 · #492): 件名 · 本文 · 添付名の BKG 1 文字違い */
       if (st.done) html += '<p class="' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? 'c01-lost' : 'c01-okmsg') + '">' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? '他の人が先に確認しました' :
         (st.act === 'not_hannyuhyo' || st.act === 'not_ours' ? '「搬入票ではない」にしました' : st.act === 'merge_same' ? '同じコンテナとして合わせました（次の判定で反映）' :
           st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'insp_doc' ? '検査書類（COTECNA）に入れました（次の出力で反映 · 10 分ほど）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
@@ -3758,6 +3759,29 @@ window.C01 = window.C01 || {};
   /* 写真の CT の候補: エンジンの candidates → 無ければ同じ IV の CT がある行 (この行を除く) */
   /* v0.3.114 (R12Y176 Part 1 · 改善依頼 No.8·9): エンジン weak_hint (out_weak_group_hint · v0.5.264) = 同じブッキングの別の行 (CT あり) の写真と同じ時間帯 (EXIF · 前後 10 分 · 候補 1 つ) —
      カードは今までどおり (人が写真を見て決める) · 文 1 行 + その CT を選択肢に足すだけ。無い時 = null */
+  /* v0.3.115 (R12Y178U1 · #492 · エンジン out_hold_f1x_hint · v0.5.265): 業者・IV未定 の bkg_hint = 件名 · 本文 · 添付名の BKG が 1 文字違いで
+     ブッキング 1 つだけに当たる時 — 黄色の 1 行 + 候補 IV ボタン (押すと 「IVに連結」 の欄に入る · 連結は人が押す) · 「IVに連結」 の初期値 · 「搬入票ではない」 確認窓。
+     bkg_hint が無い = 今までどおり */
+  var BKG_WHERE = { subject: '件名', body: '本文', name: '添付ファイル名' };
+  function bkgHintOf(q) { var h = q && q.kind === HOLD && q.bkg_hint && typeof q.bkg_hint === 'object' ? q.bkg_hint : null; return h && h.iv_no ? h : null; }
+  function bkgHintText(q) {
+    var h = bkgHintOf(q);
+    if (!h) return null;
+    var w = (h.where || []).map(function (x) { return BKG_WHERE[x] || x; })[0] || '件名';
+    var rd = (h.read || [])[0] || '';
+    return w + 'の BKG に 1 文字違い（' + rd + ' → ' + (h.bkg_no || '') + '）';
+  }
+  C01.bkgHintText = bkgHintText;      /* 試験用 */
+  function bkgHintHtml(q, st) {
+    var h = bkgHintOf(q);
+    if (!h || (st && st.done)) return '';
+    return '<div class="c01-bkghint">⚠ ' + esc(bkgHintText(q)) + ' — 候補 IV ' +
+      (linkIvOn() ? '<button type="button" class="c01-chip" data-linkiv="' + esc(h.iv_no) + '" title="「IVに連結」の欄に入れます（連結はまだしません）">' + esc(h.iv_no) + '</button>' : '<span class="mono">' + esc(h.iv_no) + '</span>') + '</div>';
+  }
+  function bkgHintDefault(q) {
+    var h = bkgHintOf(q);
+    if (h && !S.qvals[q.queue_id]) S.qvals[q.queue_id] = { iv: h.iv_no };
+  }
   function weakHintText(q) {
     var h = q && q.kind === '写真のCT' && q.weak_hint && typeof q.weak_hint === 'object' ? q.weak_hint : null;
     var t = h ? String(h.ct_tail || String(h.ct || '').slice(-4)) : '';
@@ -4065,6 +4089,8 @@ window.C01 = window.C01 || {};
     }
     var hs = f && f.sha16 ? [f.sha16] : (q.files || []).filter(function (x) { return x.sha16; }).map(function (x) { return x.sha16; });
     if (!hs.length) return;
+    var bh = bkgHintOf(q);                                          /* v0.3.115 (R12Y178U1 · #492): 押し間違いを防ぐ */
+    if (bh && (bh.photos || 0) > 0 && !window.confirm('この写真は ' + bh.iv_no + ' の候補です。本当に搬入票ではないですか？')) return;
     ask(function (why) {
       var v = { sha16: hs.filter(function (h, i) { return hs.indexOf(h) === i; }) };
       if (why.code) v.reason_code = why.code;
@@ -4568,6 +4594,7 @@ window.C01 = window.C01 || {};
     };
   }
   function linkIvForm(q) {
+    bkgHintDefault(q);                                              /* v0.3.115 (R12Y178U1): 候補が 1 つ = 「IVに連結」 の初期値 */
     var v = S.qvals[q.queue_id] || {};
     var recs = linkIvRecs(q), cands = (q.candidates || []).filter(function (x) { return recs.indexOf(x) < 0; });
     var live = ((S.jik && S.jik.ivs) || []).filter(function (iv) { return ivLive(iv); });
