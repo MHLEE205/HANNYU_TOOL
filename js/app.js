@@ -1831,7 +1831,7 @@ window.C01 = window.C01 || {};
   function editQid(row, fd) { var k = 'edit|' + row.container_id + '|' + fd; return hkey(k) + hkey(k + '|2'); }
   /* v0.3.75 (R12Y22 Part 1): エンジン v0.5.168 (out_diff_skip_not_counted) が 値の違い から外した値 (判定に使わない値 · 形式に合わない手書き など) —
      消さずに 行の値の下へ 折りたたみ 「判定に使わない値 n」 (開くと 出所 · 値 · 理由)。行に unused_vals が無い = 何も出さない (今までどおり) */
-  /* v0.3.113 (R12Y170): body_sibling_ct (エンジン v0.5.261) · seal_format_only (v0.5.262) の理由を追加 · 知らない理由は今までどおり 「判定に使わない」 */
+  /* v0.3.114 (R12Y170): body_sibling_ct (エンジン v0.5.261) · seal_format_only (v0.5.262) の理由を追加 · 知らない理由は今までどおり 「判定に使わない」 */
   var UNUSED_WHY = { seal_pattern_unresolved_not_counted: '船会社のシール番号の形式に合わない', seal_confusable_not_counted: '似た字だけ一致',
     body_sibling_ct: '同じブッキングの別の行の CT', seal_format_only: '区切り記号（空白・ハイフン）だけ違う' };
   function unusedHtml(row, fd) {
@@ -3756,13 +3756,23 @@ window.C01 = window.C01 || {};
     if (erow && (VALUE_KINDS[q.kind] || q.kind === VCHK)) bindEdits(root, iv, erow);
   }
   /* 写真の CT の候補: エンジンの candidates → 無ければ同じ IV の CT がある行 (この行を除く) */
+  /* v0.3.114 (R12Y176 Part 1 · 改善依頼 No.8·9): エンジン weak_hint (out_weak_group_hint · v0.5.264) = 同じブッキングの別の行 (CT あり) の写真と同じ時間帯 (EXIF · 前後 10 分 · 候補 1 つ) —
+     カードは今までどおり (人が写真を見て決める) · 文 1 行 + その CT を選択肢に足すだけ。無い時 = null */
+  function weakHintText(q) {
+    var h = q && q.kind === '写真のCT' && q.weak_hint && typeof q.weak_hint === 'object' ? q.weak_hint : null;
+    var t = h ? String(h.ct_tail || String(h.ct || '').slice(-4)) : '';
+    return t ? '同じブッキングの別の行（CT …' + t + '）の写真かもしれません。写真を見て、同じならその CT を選んで移してください。' : null;
+  }
+  C01.weakHintText = weakHintText;      /* 試験用 */
   function photoCands(q, iv) {
-    if ((q.candidates || []).length) return q.candidates;
+    var wh = q && q.weak_hint && q.weak_hint.ct ? String(q.weak_hint.ct) : '';
+    if ((q.candidates || []).length) return wh && q.candidates.indexOf(wh) < 0 ? q.candidates.concat([wh]) : q.candidates;
     if (!iv) return [];
     /* 安定キー IV + CT + 業者: この写真の行と同じ業者の行だけ (エンジン apply.container_by と同じ) */
     var me = iv.rows.filter(function (r) { return r.container_id === q.container_id; })[0];
     var pk = me ? (me.packer || iv.packer) : null;
-    return iv.rows.filter(function (r) { return r.ct && r.container_id !== q.container_id && (!pk || (r.packer || iv.packer) === pk); }).map(function (r) { return r.ct; });
+    var l = iv.rows.filter(function (r) { return r.ct && r.container_id !== q.container_id && (!pk || (r.packer || iv.packer) === pk); }).map(function (r) { return r.ct; });
+    return wh && l.indexOf(wh) < 0 ? l.concat([wh]) : l;
   }
   /* v0.3.11 (R7J Part A): 同じカードの 値の違い・手入力 で まだ終わっていない項目 */
   function openValueItems(q) {
@@ -3819,7 +3829,7 @@ window.C01 = window.C01 || {};
     if (q.kind === '値の違い' && cz) return cz;
     if (q.kind === '値の違い') return FIELD_LABEL[q.field] + ' が出典によって違います。原本を見て、正しい方を選ぶか入力してください。';
     if (q.kind === '手入力') return FIELD_LABEL[q.field] + ' が読めませんでした。原本を見て入力してください。';
-    if (q.kind === '写真のCT') return '写真から CT 番号が読めませんでした。写真を見て、どのコンテナか選んでください。';
+    if (q.kind === '写真のCT') return '写真から CT 番号が読めませんでした。写真を見て、どのコンテナか選んでください。' + (weakHintText(q) ? ' ' + weakHintText(q) : '');   /* v0.3.114 (R12Y176) */
     if (q.kind === PHOTO_SET) return q.reason_text || '通関用写真が不足しています';     /* エンジンの既存理由文 (reason_text) をそのまま */
     if (q.kind === REVIEW) return '確認済の行ですが、根拠が合いません — 原本を見て、このままで良いか確かめてください。';
     if (q.kind === IDIFF) return 'Compass入力 の後で 値 · 枠 が違っています — 原本を見て、入力値のままで良いか、新しい値で入れ直すかを選んでください。';

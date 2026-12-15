@@ -4083,7 +4083,7 @@ def r12y22_checks(page, root, shots):
     ok("R12Y22 その欄に無い · unused_vals 無し · 行 null = 空", got[2] is None and got[3] == "" and got[4] == "", got[2:5])
     ok("R12Y22 文字は esc (タグにならない)", "<b>" not in got[5] and "&lt;b&gt;" in got[5] and "&lt;i&gt;" in got[5], got[5])
     page.screenshot(path=str(shots / "r12y22_unused.png"))
-    # v0.3.113 (R12Y170): 理由 2 つ追加 (body_sibling_ct · seal_format_only) · 知らない理由 = 今までどおり
+    # v0.3.114 (R12Y170): 理由 2 つ追加 (body_sibling_ct · seal_format_only) · 知らない理由 = 今までどおり
     row2 = {"unused_vals": [{"field": "ct", "src": "本文", "value": "TSTU0000009", "why": "body_sibling_ct"},
                             {"field": "seal", "src": "搬入票", "value": "XX-12", "why": "seal_format_only"},
                             {"field": "seal", "src": "写真", "value": "XX13", "why": "new_unknown_why"}]}
@@ -4092,6 +4092,11 @@ def r12y22_checks(page, root, shots):
     ok("R12Y170 body_sibling_ct = 同じブッキングの別の行の CT", got2[0] == ["本文 TSTU0000009 同じブッキングの別の行の CT"], got2[0])
     ok("R12Y170 seal_format_only = 区切り記号 · 知らない理由 = 判定に使わない",
        got2[1] == ["搬入票 XX-12 区切り記号（空白・ハイフン）だけ違う", "写真 XX13 判定に使わない"], got2[1])
+    # v0.3.114 (R12Y176 Part 1): 写真のCT weak_hint = 文 1 行 · 他の種類 · 無い時 = null
+    got3 = page.evaluate("""() => [C01.weakHintText({kind: '写真のCT', weak_hint: {ct: 'TSTU0000009', ct_tail: '0009', container_id: 'c9', gap_min: [1, 2]}}),
+        C01.weakHintText({kind: '写真のCT'}), C01.weakHintText({kind: '手入力', weak_hint: {ct: 'TSTU0000009', ct_tail: '0009'}})]""")
+    ok("R12Y176 weak_hint 文 = CT 끝 4 자리 · 「同じブッキングの別の行」", got3[0] is not None and "（CT …0009）" in got3[0] and got3[0].startswith("同じブッキングの別の行"), got3[0])
+    ok("R12Y176 weak_hint 없음 · 다른 종류 = null", got3[1] is None and got3[2] is None, got3[1:])
 
 
 def r10x_checks(page, root, shots, engine_frz):
@@ -4711,11 +4716,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.113", page.title() == "LEENAI C-01 搬入票 v0.3.113", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.114", page.title() == "LEENAI C-01 搬入票 v0.3.114", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.113" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.114" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),
