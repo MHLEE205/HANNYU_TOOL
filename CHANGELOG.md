@@ -2,6 +2,15 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.116 (2026-12-15) — R12Y178U2: 「写真・IV未定」 カード (業者・IV未定 のうち 業者ファイルが全部写真)
+
+- `js/app.js` `photoHold` · `qkind` · `photoRowHtml` · `photoPick` · `notOursPhoto`: エンジン v0.5.266 `photo_card` (スイッチ `out_hold_photo_card`) がある 業者・IV未定 カード =
+  表示 「写真・IV 未定」 (チップ別 · queue の kind · 枚数は そのまま)。一番上 = 「この写真の行を選ぶ」 (① 写真で読んだ CT と同じ CT の行 · CT ✓/✗ ② 件名の BKG 1 文字違いの IV の 写真なしの行
+  ③ 下の 「IVに連結」 に直接) — 押すと 「IVに連結」 に IV · 行 (同じ CT の行 = (a) その行) が入る · 連結は人が押す。
+- 「搬入票ではない」 の代わりに 「当社の積込写真ではない」 + 理由 (クレーム · サンプル · 放射線（RR） · 検査（COTECNA） · 別の業者 · その他) → action not_hannyuhyo · value.kind = not_ours_photo
+  (エンジンの 「搬入票ではない」 学習に入れない)。候補の行がある時は 確認窓 「この写真は (IV) (CT) の候補です。本当に対象外ですか？」。
+- photo_card が無い = 今までどおり。試験 `tests/test_ui.py` に 5 つ · 版の文字列。
+
 ## 0.3.115 (2026-12-15) — R12Y178U1: 「業者・IV未定」 カードに 件名の BKG 1 文字違いの候補 IV
 
 - `js/app.js` `bkgHintText` · `bkgHintHtml` · `bkgHintDefault`: エンジン v0.5.265 `bkg_hint` (スイッチ `out_hold_f1x_hint` · 件名 · 本文 · 添付ファイル名の BKG が 1 文字違いで ブッキング 1 つだけに当たる時) がある時だけ、

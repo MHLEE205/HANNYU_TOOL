@@ -4149,6 +4149,20 @@ def r12y22_checks(page, root, shots):
     ok("R12Y178U1 bkg_hint 문 = 件名 · 읽은 값 → BKG", got4[0] == "件名の BKG に 1 文字違い（TSTBKGI001 → TSTBKG0001）", got4[0])
     ok("R12Y178U1 bkg_hint 없음 · 다른 종류 = null", got4[1] is None and got4[2] is None, got4[1:3])
     ok("R12Y178U1 첨부 이름", got4[3] is not None and got4[3].startswith("添付ファイル名の BKG"), got4[3])
+    # v0.3.116 (R12Y178U2 Part 2): 写真・IV未定 = 業者・IV未定 + photo_card · 「この写真の行を選ぶ」 후보 단추 · CT ✓/✗
+    got5 = page.evaluate("""() => { var pc = {kind: '写真・IV未定', photos: 9, cts: [{ct: 'TSTU0000010', ct_ok: true, src: 'photo'}, {ct: 'TSTU0000020', ct_ok: false, src: 'l6'}],
+          cands: [{iv_no: 'FAK0001', ct: 'TSTU0000010', container_id: 'C-x', src: 'photo_ct', ct_ok: true, photos: 0}]};
+        var q = {kind: '業者・IV未定', queue_id: 'q1', photo_card: pc};
+        return [C01.photoHold(q), C01.photoHold({kind: '業者・IV未定'}), C01.photoHold({kind: '写真のCT', photo_card: pc}),
+                C01.photoRowHtml(q, {}), C01.photoRowHtml(q, {done: true}),
+                C01.photoRowHtml({kind: '業者・IV未定', queue_id: 'q2', photo_card: {kind: '写真・IV未定', photos: 3, cts: [], cands: []}}, {})]; }""")
+    ok("R12Y178U2 photoHold 판정", got5[0] is True and got5[1] is False and got5[2] is False, got5[:3])
+    ok("R12Y178U2 행 고르기 = 제목 · 후보 단추 · ✓/✗", "この写真の行を選ぶ" in got5[3] and 'data-photorow="0"' in got5[3] and "FAK0001" in got5[3] and "✗" in got5[3], got5[3][-400:])
+    ok("R12Y178U2 완료 = 빈 글", got5[4] == "", got5[4])
+    ok("R12Y178U2 후보 없음 = 직접 입력 안내", "候補の行がありません" in got5[5], got5[5][:120])
+    src_ = (TOOL / "js" / "app.js").read_text(encoding="utf-8")
+    ok("R12Y178U2 当社の積込写真ではない · 이유 6 · 확인 창 · kind not_ours_photo",
+       "当社の積込写真ではない" in src_ and "['claim', 'クレーム']" in src_ and "本当に対象外ですか" in src_ and "kind: 'not_ours_photo'" in src_, "")
 
 
 def r10x_checks(page, root, shots, engine_frz):
@@ -4768,11 +4782,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.115", page.title() == "LEENAI C-01 搬入票 v0.3.115", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.116", page.title() == "LEENAI C-01 搬入票 v0.3.116", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.115" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.116" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),

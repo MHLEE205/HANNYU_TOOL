@@ -105,7 +105,8 @@ window.C01 = window.C01 || {};
     '写真のCT': { key: 'photo', color: 'var(--c-photo)', label: '写真の CT' },
     '未分類FAX': { key: 'fax', color: 'var(--c-fax)', label: '未分類 FAX' },
     '写真不足': { key: 'photo', color: 'var(--c-photo)' },    /* R6M13 (エンジン out_queue_photo_set): 理由 29 の行 — 写真を見て 確認する */
-    '業者・IV未定': { key: 'hold', color: 'var(--c-fax)', label: '業者・IV 未定' },   /* v0.3.11 (R7J Part C · エンジン out_queue_hold): 保留中のメールの書類 */
+    '業者・IV未定': { key: 'hold', color: 'var(--c-fax)', label: '業者・IV 未定' },
+    '写真・IV未定': { key: 'hold', color: 'var(--c-photo)', label: '写真・IV 未定' },   /* v0.3.116 (R12Y178U2 · #493 · エンジン out_hold_photo_card): 業者・IV未定 のうち 業者ファイルが全部写真 (表示だけ · queue の kind は 業者・IV未定) */   /* v0.3.11 (R7J Part C · エンジン out_queue_hold): 保留中のメールの書類 */
     '他社搬入票候補': { key: 'foreign', color: 'var(--c-fax)', label: '他社搬入票候補' },   /* v0.3.20 (R7U Part D · 決定 #202 · エンジン s3_foreign_doc_v2): 他の会社の書類らしい */
     '同一候補': { key: 'same', color: 'var(--c-photo)', label: '同一コンテナ候補' },   /* v0.3.12 (R7K Part C · 決定 #150): FAX の行 ↔ 写真の行 (エンジン same_cand) */
     '確認済の見直し': { key: 'diff', color: 'var(--c-diff)', label: '確認済の見直し' },
@@ -115,6 +116,10 @@ window.C01 = window.C01 || {};
   var VCHK = '値の確認';
   var SAME = '同一候補';
   var HOLD = '業者・IV未定';
+  var PHOTO_HOLD = '写真・IV未定';
+  function photoHold(q) { return !!(q && q.kind === HOLD && q.photo_card && q.photo_card.kind === PHOTO_HOLD); }
+  function qkind(q) { return photoHold(q) ? PHOTO_HOLD : q.kind; }
+  C01.photoHold = photoHold;            /* 試験用 */
   var FOREIGN = '他社搬入票候補';
   var REVIEW = '確認済の見直し';
   /* v0.3.52 (R10W · #307): 「入力後の差異」 = Compass入力 で固定した行 (エンジン input_frozen) の 入力値 と 新しい値 を並べる · 2 つのボタン
@@ -3345,12 +3350,12 @@ window.C01 = window.C01 || {};
     var doneN = cards.filter(function (cd) { return cd.done; }).length;
     var ivOk = function (cd) { return !S.qiv || cardIv(cd).indexOf(S.qiv) >= 0; };
     var counts = { all: cards.filter(function (cd) { return !cd.done && ivOk(cd); }).length, done: doneN };
-    Object.keys(KIND).forEach(function (k) { counts[k] = cards.filter(function (cd) { return ivOk(cd) && cd.open.some(function (q) { return q.kind === k; }); }).length; });
+    Object.keys(KIND).forEach(function (k) { counts[k] = cards.filter(function (cd) { return ivOk(cd) && cd.open.some(function (q) { return qkind(q) === k; }); }).length; });
     var vis = cards.filter(function (cd) {
       if (!ivOk(cd)) return false;
       if (S.qkind === 'done') return cd.done;
       if (S.qkind === SND) return false;                         /* v0.3.40 (R9M Part A): 発信者未登録 = 別の一覧 (確認・入力 のカードは出さない) */
-      return !cd.done && (S.qkind === 'all' || cd.open.some(function (q) { return q.kind === S.qkind; }));
+      return !cd.done && (S.qkind === 'all' || cd.open.some(function (q) { return qkind(q) === S.qkind; }));
     });
     var firstOf = function (cd) { return (cd.open[0] || cd.items[0]).queue_id; };
     var inVis = function (id) { return vis.some(function (cd) { return cd.items.some(function (q) { return q.queue_id === id; }); }); };
@@ -3364,6 +3369,7 @@ window.C01 = window.C01 || {};
       if (k === FOREIGN) return all.some(function (y) { return y.kind === FOREIGN; });     /* v0.3.20: 他社搬入票候補 = ある時だけ */
       if (k === REVIEW) return all.some(function (y) { return y.kind === REVIEW; });       /* v0.3.47 (R9Y): 確認済の見直し = ある時だけ */
       if (k === IDIFF) return all.some(function (y) { return y.kind === IDIFF; });         /* v0.3.52 (R10W): 入力後の差異 = ある時だけ */
+      if (k === PHOTO_HOLD) return all.some(photoHold);                                    /* v0.3.116 (R12Y178U2): 写真・IV未定 = ある時だけ */
       return (k !== PHOTO_SET && k !== HOLD && k !== SAME && k !== VCHK) || ((S.queue && S.queue.kinds) || []).indexOf(k) >= 0 || (k === SAME && all.some(function (y) { return y.kind === SAME; }));
     });
     html += '<aside class="c01-list" aria-label="作業リスト"><div class="c01-kinds">' +
@@ -3381,12 +3387,12 @@ window.C01 = window.C01 || {};
         cd.items.forEach(function (y) { if (y.field && VALUE_KINDS[y.kind] && flds.indexOf(FIELD_LABEL[y.field]) < 0) flds.push(FIELD_LABEL[y.field]); });
         var last = cd.items.map(function (y) { return queueState(y, ov); }).filter(function (st) { return st.done; })[0] || {};
         return '<button class="c01-item' + (on ? ' on' : '') + (cd.done ? ' done' : '') + '" data-q="' + esc(x.queue_id) + '" data-card="' + esc(cd.key) + '">' +
-          '<span class="r1">' + cd.kinds.map(function (k) { return '<span class="k" style="color:' + KIND[k].color + '">' + esc(kindLabel(k)) + '</span>'; }).join('<span class="t2"> · </span>') +
+          '<span class="r1">' + cd.kinds.map(function (k) { k = (k === HOLD && photoHold(x)) ? PHOTO_HOLD : k; return '<span class="k" style="color:' + KIND[k].color + '">' + esc(kindLabel(k)) + '</span>'; }).join('<span class="t2"> · </span>') +
           '<span class="c01-flex"></span>' + (x.cut_passed ? '<span class="c01-cutpast" title="CY CUT が過ぎた IV です（COMPASS の値が確定値と違う間 7 日まで表示）">CUT 経過</span>' : '') + '<span class="cy">CY ' + esc(md(x.cy_cut) || '—') + '</span></span>' +   /* v0.3.110 (R12Y155 · D-269 · エンジン queue cut_passed) */
           '<span class="mono t">' + esc(rcCard(cd) ? rcTitle(cd) : x.kind === '写真のCT' ? 'CT 不明の写真 ' + (x.files || []).length + '枚' : (x.kind === '未分類FAX' || x.kind === HOLD) ? ((x.files || [])[0] || {}).name || 'FAX' : (x.ct || '（CT 不明）')) + '</span>' +
           '<span class="s">' + esc((x.iv_no ? x.iv_no + ' · ' : (x.kind === HOLD && (x.candidates || []).length ? '候補 ' + x.candidates.join(' / ') + ' · ' : '')) + flds.join('・') + (x.issuer ? ' · ' + x.issuer : '') +
             ((x.kind === '未分類FAX' || x.kind === HOLD) && x.received_at ? '受信 ' + md(String(x.received_at).slice(0, 10)) : '') + (cd.items.length > 1 && !rcCard(cd) ? ' · ' + cd.items.length + '項目' : '')) + '</span>' +
-          (cd.done ? '<span class="d">' + (last.mineLost ? '他の人が先に確認しました' : (last.act === 'not_hannyuhyo' || last.act === 'not_ours' ? '搬入票ではない' : last.act === 'other_ct' ? '他社のコンテナ' : '完了') + (last.by ? ' · ' + esc(last.by) : '')) + '</span>' : '') + '</button>';
+          (cd.done ? '<span class="d">' + (last.mineLost ? '他の人が先に確認しました' : (last.act === 'not_hannyuhyo' || last.act === 'not_ours' ? (photoHold(x) ? '当社の積込写真ではない' : '搬入票ではない') : last.act === 'other_ct' ? '他社のコンテナ' : '完了') + (last.by ? ' · ' + esc(last.by) : '')) + '</span>' : '') + '</button>';
       }).join('') + (vis.length ? '' : '<p class="c01-empty">' + (S.qkind === 'done' ? '完了した作業はまだありません' : '作業はありません') + '</p>')) + '</div></aside>';
     /* 原本 */
     html += '<section class="c01-orig" aria-label="原本">';
@@ -3480,7 +3486,7 @@ window.C01 = window.C01 || {};
     var vItems = [];
     if (q) {
       var st = queueState(q, ov);
-      var KC = KIND[q.kind];
+      var KC = KIND[qkind(q)];
       /* カードの中の項目 (値の確認 = 値の違い・手入力 をまとめて 1 つ · ほかは 1 つずつ) */
       var secs = [], seenV = false;
       card.items.forEach(function (y) {
@@ -3492,7 +3498,7 @@ window.C01 = window.C01 || {};
       if (VALUE_KINDS[q.kind]) st = vOpen.length ? { done: false } : queueState(vItems[0], ov);
       var isRc = rcCard(card), rcOpen = isRc ? card.items.filter(function (y) { return !queueState(y, ov).done; }) : [];   /* v0.3.98 (R12Y98) */
       if (isRc) st = rcOpen.length ? { done: false } : queueState(card.items[0], ov);
-      html += '<div class="c01-form-h"><span class="k" style="color:' + KC.color + '">' + esc(VALUE_KINDS[q.kind] ? card.kinds.filter(function (k) { return VALUE_KINDS[k]; }).map(kindLabel).join('・') : kindLabel(q.kind)) + '</span>' + manQ(MANQ_KIND[q.kind] || '2-3', kindLabel(q.kind)) + '<span class="mono big">' +
+      html += '<div class="c01-form-h"><span class="k" style="color:' + KC.color + '">' + esc(VALUE_KINDS[q.kind] ? card.kinds.filter(function (k) { return VALUE_KINDS[k]; }).map(kindLabel).join('・') : kindLabel(qkind(q))) + '</span>' + manQ(MANQ_KIND[q.kind] || '2-3', kindLabel(q.kind)) + '<span class="mono big">' +
         esc(rcCard(card) ? rcTitle(card) : q.kind === '写真のCT' ? 'CT 不明の写真 ' + (q.files || []).length + '枚' : (q.kind === '未分類FAX' || q.kind === HOLD) ? ((q.files || [])[0] || {}).name || '' : (q.ct || '（CT 不明）')) + '</span>' +
         (qAiDiff(q, iv) ? '<span class="c01-ibadge" data-info="AI_GROUP_DIFF" title="' + esc(INFO_TEXT.AI_GROUP_DIFF) + '">AI 区分が異なる</span>' : '') +
         '<span class="t2">' + esc(q.kind === '未分類FAX' ? '送信元 ' + (q.issuer || '不明') + (q.received_at ? ' · 受信 ' + md(String(q.received_at).slice(0, 10)) : '') :
@@ -3508,7 +3514,7 @@ window.C01 = window.C01 || {};
         }).join('') + '</div>';
       }
       html += ACT_MARK + '<div class="c01-form-b">';
-      if (q.kind === HOLD) html += bkgHintHtml(q, st);              /* v0.3.115 (R12Y178U1 · #492): 件名 · 本文 · 添付名の BKG 1 文字違い */
+      if (q.kind === HOLD) html += photoHold(q) ? photoRowHtml(q, st) : bkgHintHtml(q, st);   /* v0.3.116 (R12Y178U2): 写真・IV未定 = 行を選ぶ (BKG 1 文字違いの候補も中に) · v0.3.115 BKG 1 文字違い */
       if (st.done) html += '<p class="' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? 'c01-lost' : 'c01-okmsg') + '">' + (st.mineLost || (st.by && S.me && st.by !== S.me.email) ? '他の人が先に確認しました' :
         (st.act === 'not_hannyuhyo' || st.act === 'not_ours' ? '「搬入票ではない」にしました' : st.act === 'merge_same' ? '同じコンテナとして合わせました（次の判定で反映）' :
           st.act === 'not_same' ? '別のコンテナにしました' : st.act === 'other_ct' ? '「他社のコンテナ」にしました（次の判定で反映）' : st.act === 'link_iv' ? 'IV に連結しました（次の判定で反映 · 10 分ほど）' : st.act === 'register_sender' ? '業者を登録しました（1 分ほどで分類し直します）' : st.act === 'insp_doc' ? '検査書類（COTECNA）に入れました（次の出力で反映 · 10 分ほど）' : st.act === 'review_keep' ? 'このまま（確認済）にしました' :
@@ -3628,8 +3634,9 @@ window.C01 = window.C01 || {};
         (q.kind === IDIFF && !isRc && !st.done && !idiffSlotOnly(q) && !idiffCompassOnly(q) ? '<button id="q-idtake" class="c01-btn-ghost2" title="この行の固定を外して 新しい値で Compass に入れ直します（Compass入力 の画面が開きます）">新しい値でCompass再入力</button>' : '') +
         (q.kind === IDIFF && st.done && st.act === 'input_diff_take' && q.iv_no ? '<button id="q-idcompass" class="c01-btn-ghost2">Compass入力 を開く</button>' : '') +
         (q.kind === SAME && !st.done ? '<button id="q-notsame" class="c01-btn-ghost2" title="この 2 行は別のコンテナです（候補を出さなくなります · 元に戻せます）">別のコンテナ</button>' : '') +
-        (canNot ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
-        (canNot ? nhQuickHtml() : '') +
+        (canNot && !photoHold(q) ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
+        (canNot && !photoHold(q) ? nhQuickHtml() : '') +
+        (canNot && photoHold(q) ? photoNotHtml() : '') +   /* v0.3.116 (R12Y178U2 · #493) */
         (inspDocOn(q) && !st.done ? '<button id="q-inspdoc" class="c01-btn-ghost2" title="検査会社の検査書類 · 検査写真です — 選んだ IV の COTECNA フォルダに入れます（値 · 行は変わりません · 元に戻せます）">検査書類（COTECNA）</button>' : '') +   /* v0.3.94 (R12Y84U4 · #425) */
         (canMp ? '<button id="q-mergepick" class="c01-btn-ghost2" title="同じコンテナの別の行（再送 · 読み違い）と 1 行にまとめます（記録 · 元に戻せます）">他の行とまとめる</button>' : '') +
         (canOther ? '<button id="q-otherct" class="c01-btn-ghost2 danger" title="他の会社のコンテナです — この CT の写真と書類だけ この IV から外します（ファイルは消しません · 元に戻せます）">他社のコンテナ</button>' : '') +
@@ -3704,6 +3711,9 @@ window.C01 = window.C01 || {};
     document.querySelectorAll('[data-nhq]').forEach(function (b) {                /* v0.3.38 (R9K 0-5 d · #272): 理由ボタン = その理由で すぐ 「搬入票ではない」 */
       b.onclick = function () { notHannyuhyo(q, curF, { code: b.getAttribute('data-nhq'), text: null }); };
     });
+    if ($('q-notphoto')) $('q-notphoto').onclick = function () { notOursPhoto(q, null); };              /* v0.3.116 (R12Y178U2) */
+    document.querySelectorAll('[data-nphq]').forEach(function (b) { b.onclick = function () { notOursPhoto(q, b.getAttribute('data-nphq')); }; });
+    document.querySelectorAll('[data-photorow]').forEach(function (b) { b.onclick = function () { photoPick(q, +b.getAttribute('data-photorow')); }; });
     if ($('q-mergepick')) $('q-mergepick').onclick = function () { openMergePick(q.iv_no, q.container_id); };   /* v0.3.80 (R12Y51 · #399) */
     var oc = $('q-otherct');
     if (oc) oc.onclick = function () {
@@ -3778,6 +3788,53 @@ window.C01 = window.C01 || {};
     return '<div class="c01-bkghint">⚠ ' + esc(bkgHintText(q)) + ' — 候補 IV ' +
       (linkIvOn() ? '<button type="button" class="c01-chip" data-linkiv="' + esc(h.iv_no) + '" title="「IVに連結」の欄に入れます（連結はまだしません）">' + esc(h.iv_no) + '</button>' : '<span class="mono">' + esc(h.iv_no) + '</span>') + '</div>';
   }
+  /* v0.3.116 (R12Y178U2 · #493 · エンジン out_hold_photo_card · v0.5.266): 写真・IV未定 — 主ボタン 「この写真の行を選ぶ」:
+     候補 ① 写真で読んだ CT (チェックデジット ✓ / ✗) と同じ CT の行 ② 件名の BKG 1 文字違いの IV の 写真 0 の行 ③ 下の 「IVに連結」 に BKG / IV を直接。
+     候補を押す = 「IVに連結」 に IV · 行 (または枠) が入る (連結は人が押す · 元に戻せます)。「搬入票ではない」 の代わりに 「当社の積込写真ではない」 + 理由 */
+  var PH_REASONS = [['claim', 'クレーム'], ['sample', 'サンプル'], ['rr', '放射線（RR）'], ['cotecna', '検査（COTECNA）'], ['other_packer', '別の業者'], ['other', 'その他']];
+  var PH_SRC = { photo_ct: '写真の CT と同じ', bkg_hint: '件名の BKG（1 文字違い）の 写真なしの行' };
+  function photoRowCands(q) { return (photoHold(q) && q.photo_card.cands) || []; }
+  function photoRowHtml(q, st) {
+    if (st && st.done) return '';
+    var pc = q.photo_card, cs = photoRowCands(q), lk = linkIvOn();
+    var reads = (pc.cts || []).map(function (x) { return '<span class="mono">' + esc(x.ct) + '</span> ' + (x.ct_ok ? '✓' : '✗（チェックデジット違い）'); }).join(' · ');
+    return '<div class="c01-photorow" id="photo-row"><div class="k">この写真の行を選ぶ</div>' +
+      '<div class="t2">写真 ' + (pc.photos || 0) + ' 枚 · 写真で読んだ CT: ' + (reads || 'なし') + '</div>' +
+      (cs.length ? cs.map(function (x, i) {
+        return '<button type="button" class="c01-chip" data-photorow="' + i + '"' + (lk ? '' : ' disabled') + ' title="「IVに連結」の欄に入れます（連結はまだしません）">' +
+          esc(x.iv_no) + ' · ' + esc(x.ct || '（CT 不明）') + (x.ct_ok === true ? ' ✓' : x.ct_ok === false ? ' ✗' : '') + ' · ' + esc(PH_SRC[x.src] || x.src) + '</button>';
+      }).join('') : '<p class="c01-note2">候補の行がありません — 下の 「IVに連結」 に BKG / IV を入れてください</p>') + '</div>';
+  }
+  C01.photoRowHtml = photoRowHtml;      /* 試験用 */
+  function photoPick(q, i) {
+    var x = photoRowCands(q)[i];
+    if (!x) return;
+    var iv = ((S.jik && S.jik.ivs) || []).filter(function (y) { return y.iv_no === x.iv_no; })[0];
+    var r = iv ? (iv.rows || []).filter(function (y) { return y.container_id === x.container_id; })[0] : null;
+    var v = { iv: x.iv_no, slot: (r && r.slot_guid) || null, row: null, move: null };
+    if (linkAbOn() && r && r.ct) { v.ab = 'a'; v.row = r.container_id; }   /* 同じ CT の行 = その行の写真として (a) */
+    else if (linkAbOn()) v.ab = 'b';
+    S.qvals[q.queue_id] = v;
+    render();
+  }
+  function photoNotHtml() {
+    return '<button id="q-notphoto" class="c01-btn-ghost2 danger" title="当社の積込写真ではありません（ファイルは消しません · 元に戻せます）">当社の積込写真ではない</button>' +
+      '<div class="c01-nhquick"><span class="t2">理由:</span>' + PH_REASONS.map(function (x) {
+        return '<button type="button" class="c01-nhr" data-nphq="' + x[0] + '" title="この理由で 「当社の積込写真ではない」 にします（元に戻せます）">' + esc(x[1]) + '</button>';
+      }).join('') + '</div>';
+  }
+  function notOursPhoto(q, code) {
+    if (!S.me) { S.qmsg[q.queue_id] = '担当者を選んでください（右上）'; render(); return; }
+    var hs = (q.files || []).filter(function (x) { return x.sha16; }).map(function (x) { return x.sha16; });
+    if (!hs.length) return;
+    var c0 = photoRowCands(q)[0];
+    if (c0 && !window.confirm('この写真は ' + c0.iv_no + ' ' + (c0.ct || '') + ' の候補です。本当に対象外ですか？')) return;
+    var v = { sha16: hs.filter(function (h, i) { return hs.indexOf(h) === i; }), kind: 'not_ours_photo' };
+    if (code) v.reason_code = code;
+    var a = mkAction('not_hannyuhyo', { iv: q.iv_no || null, ct: null, field: null, value: v, source: null, queue_id: q.queue_id });
+    writeAction(a).then(function () { S.qsel = nextQueueId(q); S.zoom = 100; S.rot = 0; S.rotKey = null; render(); toast('「当社の積込写真ではない」にしました（完了 から 元に戻せます）', 'success'); });
+  }
+  C01.notOursPhoto = notOursPhoto;      /* 試験用 */
   function bkgHintDefault(q) {
     var h = bkgHintOf(q);
     if (h && !S.qvals[q.queue_id]) S.qvals[q.queue_id] = { iv: h.iv_no };
