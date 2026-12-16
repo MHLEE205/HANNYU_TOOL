@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.118 (2026-12-16) — R12Y187: 写真ページ 「拡大・補正」 値の並びの 出処の名前
+
+- `js/app.js` `photoVals` · `srcName`: エンジン v0.5.274 (`out_src_name_list`) の queue `field_source_names` (field_sources と同じ順 · 名前が src と違う欄だけ) が
+  ある時は その名前 (例 メール本文 の値が違う時 「メール本文」) を出処に出す。無い時 · 数が合わない時は 今までどおり src。押した時の出処 (src) · 件数 · 判定は変わらない。
+- 試験 `tests/test_ui.py` r12y22_checks に 5 つ · 版の文字列。
+
 ## 0.3.117 (2026-12-15) — R12Y181: 品名が違う（または書類に品名が無い）ため 重さで単価を決めなかった行の 理由 1 行
 
 - `js/app.js` `reasonInfos`: エンジン v0.5.270 (`out_price_weight_mixed_info`) の 行 info `PRICE_WEIGHT_SKIPPED_MIXED_GRADE` がある時だけ、

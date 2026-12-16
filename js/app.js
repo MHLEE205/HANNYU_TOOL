@@ -3062,8 +3062,9 @@ window.C01 = window.C01 || {};
       var srcs = [];
       qItems().forEach(function (q) {
         if (!f.r.container_id || q.container_id !== f.r.container_id || !q.field_sources || !q.field_sources[fd]) return;
-        (q.field_sources[fd] || []).forEach(function (s) {
-          if (s && s.value && !srcs.some(function (x) { return x.src === String(s.src || '') && x.value === String(s.value); })) srcs.push({ src: String(s.src || ''), value: String(s.value) });
+        (q.field_sources[fd] || []).forEach(function (s, i) {
+          var nm = srcName(q, fd, i, s);
+          if (s && s.value && !srcs.some(function (x) { return x.src === nm && x.value === String(s.value); })) srcs.push({ src: nm, value: String(s.value) });
         });
       });
       out[fd] = { engine: String(f.r[fd] || ''), srcs: srcs };
@@ -3071,6 +3072,15 @@ window.C01 = window.C01 || {};
     return out;
   }
   C01.photoVals = photoVals;
+  /* v0.3.118 (R12Y187 Part 1 · エンジン v0.5.274 out_src_name_list): 値の並びの 出処の名前 — エンジンの field_source_names (field_sources と同じ順 ·
+     名前が src と違う欄だけ · 例 メール本文) があればその名前 · 無い時 (数が合わない時も) は今までどおり src。src (= 押した時の出処) は変えない */
+  function srcName(q, fd, i, s) {
+    var ns = q && q.field_source_names && q.field_source_names[fd];
+    var fs = (q && q.field_sources && q.field_sources[fd]) || [];
+    if (ns && ns.length === fs.length && typeof ns[i] === 'string' && ns[i]) return ns[i];
+    return String((s && s.src) || '');
+  }
+  C01.srcName = srcName;
   function servePhotos(win, h) {
     var send = function (m) { m.k = h; try { win.postMessage(m, msgOrigin()); } catch (e) { /* タブが閉じた */ } };
     if (!S.jik) { send({ t: 'c01-photo-wait' }); return; }

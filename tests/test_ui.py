@@ -4170,6 +4170,26 @@ def r12y22_checks(page, root, shots):
     ok("R12Y181 品名 섞임 = UNIT_PRICE_DIFF 뒤 한 줄 · 할 일", [x[0] for x in got6[0]] == ["NO_SLOT", "UNIT_PRICE_DIFF", "PRICE_WEIGHT_SKIPPED_MIXED_GRADE"]
        and got6[0][2][1] == "品名が違う（または書類に品名が無い）ため、重さで単価を決めていません。" and got6[0][2][2] == "原本の品名と枠の契約を確認して枠を選ぶ", got6[0])
     ok("R12Y181 info 없음 = 그대로", got6[1] == ["UNIT_PRICE_DIFF"] and got6[2] == ["UNIT_PRICE_DIFF"], got6[1:])
+    # v0.3.118 (R12Y187 Part 1): 写真ページ 値の並び 出処の名前 = field_source_names (같은 순서) · 없음 / 수 다름 = src 그대로
+    got7 = page.evaluate("""() => { const S = C01.state, q0 = S.queue;
+        const fs = {ct: [{src: '搬入票', value: 'TSTU1234568', agree: false}, {src: '写真', value: 'TSTU7654320', agree: true}, {src: 'Excel', value: 'TSTU1111115', agree: false}],
+                    seal: [{src: '搬入票', value: 'XX12', agree: true}]};
+        const f = {r: {container_id: 'C-FAKE1', ct: 'TSTU7654320', seal: 'XX12'}};
+        const run = (q) => { S.queue = {items: q}; return JSON.stringify(C01.photoVals(f)); };
+        const out = [run([{container_id: 'C-FAKE1', field_sources: fs}]),
+                     run([{container_id: 'C-FAKE1', field_sources: fs, field_source_names: {ct: ['メール本文', '写真', 'Excel']}}]),
+                     run([{container_id: 'C-FAKE1', field_sources: fs, field_source_names: {ct: ['メール本文']}}]),
+                     run([{container_id: 'C-FAKE1', field_sources: fs, field_source_names: {ct: ['搬入票・メール本文', '写真', 'Excel']}}]),
+                     C01.srcName(null, 'ct', 0, {src: '写真'}), C01.srcName({field_sources: fs}, 'seal', 0, fs.seal[0])];
+        S.queue = q0; return out; }""")
+    import json as _j
+    v0, v1, v2, v3 = (_j.loads(x) for x in got7[:4])
+    ok("R12Y187 이름 칸 없음 = src 그대로 (搬入票 · 写真 · Excel)", [s["src"] for s in v0["ct"]["srcs"]] == ["搬入票", "写真", "Excel"] and v0["seal"]["srcs"][0]["src"] == "搬入票", v0)
+    ok("R12Y187 이름 칸 = メール本文 · 다른 출처 그대로 · 값 그대로", [s["src"] for s in v1["ct"]["srcs"]] == ["メール本文", "写真", "Excel"]
+       and [s["value"] for s in v1["ct"]["srcs"]] == [s["value"] for s in v0["ct"]["srcs"]] and v1["seal"] == v0["seal"], v1)
+    ok("R12Y187 수 다름 = src 그대로 (같은 결과)", v2 == v0, v2)
+    ok("R12Y187 같은 값 두 출처 = 「搬入票・メール本文」", v3["ct"]["srcs"][0]["src"] == "搬入票・メール本文", v3)
+    ok("R12Y187 srcName 카드 없음 · 이름 없음 = src", got7[4] == "写真" and got7[5] == "搬入票", got7[4:])
     # 옆 창 (요確認) 그림: UNIT_PRICE_DIFF 줄 하나에 info 를 넣고 열어 봄 (가명 데이터)
     jp_ = root / "_data" / "jikkyou.json"
     jt0 = jp_.read_text(encoding="utf-8")
@@ -4817,11 +4837,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.117", page.title() == "LEENAI C-01 搬入票 v0.3.117", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.118", page.title() == "LEENAI C-01 搬入票 v0.3.118", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.117" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.118" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),
