@@ -2,6 +2,13 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.119 (2026-12-17) — R12Y191U3: 「書類のダウンロード失敗」 カード (CUT 当日 · #497 ②)
+
+- `js/app.js`: エンジン v0.5.280 (`out_dl_fail_cut_card`) の queue `dl_card` がある 業者・IV未定 = 表示 「書類のダウンロード失敗」 (`dlFail` · `qkind` · 種類の絞り込みは ある時だけ)。
+  中身 = 業者 · BKG · メール受信 · 失敗 n / 最大 回 · 次の自動再試行 · 最後の失敗の理由 (`dlCardHtml`)。押すボタンは無い (IVに連結 · 搬入票ではない · 検査書類 · 業者登録 を出さない)。
+  最大回数 失敗 = 「自動取得を停止しました — 手動でダウンロードしてください」。次の再試行で取れた = エンジンが 完了 (`dl_auto_done` · 元に戻す 無し)。Teams 通知 無し。
+- 試験 `tests/test_ui.py` R12Y191U3 6 · 版 0.3.119。
+
 ## 0.3.118 (2026-12-16) — R12Y187: 写真ページ 「拡大・補正」 値の並びの 出処の名前
 
 - `js/app.js` `photoVals` · `srcName`: エンジン v0.5.274 (`out_src_name_list`) の queue `field_source_names` (field_sources と同じ順 · 名前が src と違う欄だけ) が

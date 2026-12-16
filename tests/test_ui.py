@@ -4190,6 +4190,22 @@ def r12y22_checks(page, root, shots):
     ok("R12Y187 수 다름 = src 그대로 (같은 결과)", v2 == v0, v2)
     ok("R12Y187 같은 값 두 출처 = 「搬入票・メール本文」", v3["ct"]["srcs"][0]["src"] == "搬入票・メール本文", v3)
     ok("R12Y187 srcName 카드 없음 · 이름 없음 = src", got7[4] == "写真" and got7[5] == "搬入票", got7[4:])
+    # v0.3.119 (R12Y191U3 · #497 ②): 書類のダウンロード失敗 = 業者・IV未定 + dl_card (표시만) · 정보 · 次の再試行 · 停止 · 完了 (가명 값)
+    got8 = page.evaluate("""() => { const dc = {kind: '書類のダウンロード失敗', packer: 'PK_A', bkg: ['FAKBKG0001'], cy_cut: '2026-12-17', received_at: '2026-12-17T08:00:00+09:00',
+            service: ['HENNGE'], attempts: 2, max_tries: 8, next_try: '2026-12-17T09:10:00+09:00', reason_ja: '認証コードのメールが届かない', stopped: false, done_at: null};
+        const q = {queue_id: 'qdl1', kind: '業者・IV未定', files: [], candidates: [], dl_card: dc};
+        const qs = {queue_id: 'qdl2', kind: '業者・IV未定', files: [], candidates: [], dl_card: Object.assign({}, dc, {attempts: 8, stopped: true, next_try: null})};
+        const qh = {queue_id: 'qdl3', kind: '業者・IV未定', files: [], candidates: []};
+        return [C01.dlFail(q), C01.dlFail(qh), C01.qkindOf(q), C01.qkindOf(qh), C01.dlTitle(q), C01.dlCardHtml(q, {done: false}),
+                C01.dlCardHtml(qs, {done: false}), C01.dlCardHtml(q, {done: true}), C01.dlNote(q), C01.dlNote(qs), C01.dlSubmit(q), C01.dlSubmit(qs)]; }""")
+    ok("R12Y191U3 dl_card = 書類のダウンロード失敗 (표시 kind) · 없음 = 業者・IV未定", got8[0] is True and got8[1] is False and got8[2] == "書類のダウンロード失敗" and got8[3] == "業者・IV未定", got8[:4])
+    ok("R12Y191U3 제목 BKG · 정보 (業者 · BKG · 受信 · 2 / 8 · 次の再試行 09:10 · 이유)", got8[4] == "BKG FAKBKG0001" and all(w in got8[5] for w in ("PK_A", "FAKBKG0001", "12/17 08:00", "2 / 8 回", "12/17 09:10", "認証コードのメールが届かない", "自動で再試行しています")), got8[5][:300])
+    ok("R12Y191U3 8번 실패 = 停止 문구", "自動取得を停止しました — 手動でダウンロードしてください" in got8[6] and "停止しました" in got8[6] and "8 / 8 回" in got8[6], got8[6][-300:])
+    ok("R12Y191U3 完了 = 다음 시도 · 안내 없음", "次の自動再試行" not in got8[7] and "自動で再試行しています" not in got8[7], got8[7][-200:])
+    ok("R12Y191U3 안내 문구 · 버튼 없음 (ready false)", "自動で再試行しています" in got8[8] and got8[9].startswith("自動取得を停止しました") and got8[10] == [False, "自動で再試行しています"] and got8[11] == [False, "手動でダウンロードしてください"], got8[8:])
+    src8 = (TOOL / "js" / "app.js").read_text(encoding="utf-8")
+    ok("R12Y191U3 完了 글 · IVに連結 · 검사서류 · 업체등록 안 붙음", "次の自動再試行でダウンロードできました（自動で完了）" in src8 and "(q.kind === HOLD && !dlFail(q)) || faxLinkOn(q)) bindLinkIv(q)" in src8
+       and "((q.kind === HOLD && !dlFail(q)) || q.kind === '未分類FAX'); }" in src8 and "q.kind === HOLD && !dlFail(q) && regSenderOn()" in src8, "")
     # 옆 창 (요확인) 그림: UNIT_PRICE_DIFF 줄 하나에 info 를 넣고 열어 봄 (가명 데이터)
     jp_ = root / "_data" / "jikkyou.json"
     jt0 = jp_.read_text(encoding="utf-8")
@@ -4837,11 +4853,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.118", page.title() == "LEENAI C-01 搬入票 v0.3.118", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.119", page.title() == "LEENAI C-01 搬入票 v0.3.119", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.118" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.119" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),
