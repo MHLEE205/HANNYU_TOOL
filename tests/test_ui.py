@@ -4190,7 +4190,7 @@ def r12y22_checks(page, root, shots):
     ok("R12Y187 수 다름 = src 그대로 (같은 결과)", v2 == v0, v2)
     ok("R12Y187 같은 값 두 출처 = 「搬入票・メール本文」", v3["ct"]["srcs"][0]["src"] == "搬入票・メール本文", v3)
     ok("R12Y187 srcName 카드 없음 · 이름 없음 = src", got7[4] == "写真" and got7[5] == "搬入票", got7[4:])
-    # 옆 창 (요確認) 그림: UNIT_PRICE_DIFF 줄 하나에 info 를 넣고 열어 봄 (가명 데이터)
+    # 옆 창 (요확인) 그림: UNIT_PRICE_DIFF 줄 하나에 info 를 넣고 열어 봄 (가명 데이터)
     jp_ = root / "_data" / "jikkyou.json"
     jt0 = jp_.read_text(encoding="utf-8")
     j6 = json.loads(jt0)
