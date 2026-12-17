@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.120 (2026-12-17) — R12Y191U8: 国内販売 「下書きで保存」 の zip の中の名前 検査
+
+- `js/domestic.js`: CT が 2 つ以上 + 放射線 (RR) 写真 の時、zip の中の名前 `RR_01.jpg` の 「RR」 を CT と読んで 「zip の中の名前が決まった形ではありません」 で 送信 · 下書き が止まっていた。
+  検査を `zipNameBad` (形 `{CT}_NN` · `{CT}_RR_NN` · `RR_NN` · `.jpg` / `.png`) にまとめ、`RR_` + 数字 は CT と読まない。フォルダ · `..` · 一覧に無い CT · 大文字の拡張子 は 今までどおり 不可。
+- 試験 `tests/test_domestic_r12y191u8.py` (新 5) · 版 0.3.120。
+
 ## 0.3.119 (2026-12-17) — R12Y191U3: 「書類のダウンロード失敗」 カード (CUT 当日 · #497 ②)
 
 - `js/app.js`: エンジン v0.5.280 (`out_dl_fail_cut_card`) の queue `dl_card` がある 業者・IV未定 = 表示 「書類のダウンロード失敗」 (`dlFail` · `qkind` · 種類の絞り込みは ある時だけ)。

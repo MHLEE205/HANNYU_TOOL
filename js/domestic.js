@@ -455,6 +455,12 @@ C01.domestic = (function () {
       return { zip: zip, zipName: plan.zipName, xlsx: xs, xlsxName: xlsxName(), entries: got.map(function (x) { return x.name; }), cleaned: cleaned, drop: drop, rows: rows, iv: ivNo };
     });
   }
+  /* zip の中の名前の検査 → 決まった形でない名前 ({CT}_NN · {CT}_RR_NN · RR_NN (CT が 2 つ以上の時の 放射線) · .jpg / .png だけ · フォルダ · .. は 不可)
+     v0.3.120 (R12Y191U8): CT が 2 つ以上 + 放射線 の時 「RR_01.jpg」 の RR を CT と読んで 止めていた → RR_ + 数字 は CT と読まない */
+  var ZIP_NAME_RE = /^(?:(?!RR_\d)([A-Z0-9]+)_)?(RR_)?\d{2,3}\.(jpg|png)$/;
+  function zipNameBad(names, cts) {
+    return (names || []).filter(function (n) { var m = ZIP_NAME_RE.exec(String(n)); return !m || (m[1] && (cts || []).indexOf(m[1]) < 0); });
+  }
   /* 作ったものの検査 (送る直前) → 理由 */
   function builtWhy(b) {
     var why = [], fb = st.d.forbid || {};
@@ -464,7 +470,7 @@ C01.domestic = (function () {
     if (xh.length) why.push('Excel に 仕入先の ' + xh.join(' · ') + ' があります');
     try {
       var es = readZip(b.zip), cts = b.rows.map(function (r) { return r.ct; });
-      var bad = es.filter(function (e) { var m = /^([A-Z0-9]+_)?(RR_)?\d{2,3}\.(jpg|png)$/.exec(e.name); return !m || (m[1] && cts.indexOf(m[1].slice(0, -1)) < 0); }).map(function (e) { return e.name; });
+      var bad = zipNameBad(es.map(function (e) { return e.name; }), cts);
       if (bad.length) why.push('zip の中の名前が決まった形ではありません: ' + bad.slice(0, 3).join(' / '));
       es.forEach(function (e) { if (/\.jpg$/.test(e.name)) { var w = jpegCheck(e.data); if (w && why.indexOf(w) < 0) why.push(w); } });
       if (!es.length) why.push('zip に写真がありません');
@@ -607,6 +613,6 @@ C01.domestic = (function () {
 
   return { on: on, headerBtn: headerBtn, open: open, isL: isL, records: records,
     _xlsx: xlsx, _xlsxCheck: xlsxCheck, _readZip: readZip, _jpegClean: jpegClean, _jpegCheck: jpegCheck, _pngClean: pngClean, _textHits: textHits, _bodyHits: bodyHits,
-    _recipWhy: recipWhy, _digitsRuns: digitsRuns, _st: function () { return st; }, _blockers: function (f) { return st ? blockers(!!f) : null; }, _plan: function () { return st ? st.plan : null; },
+    _recipWhy: recipWhy, _digitsRuns: digitsRuns, _zipNameBad: zipNameBad, _st: function () { return st; }, _blockers: function (f) { return st ? blockers(!!f) : null; }, _plan: function () { return st ? st.plan : null; },
     _build: function () { return st ? build() : null; }, _builtWhy: function (b) { return st ? builtWhy(b) : null; }, _subject: function () { return st ? subject() : null; } };
 })();
