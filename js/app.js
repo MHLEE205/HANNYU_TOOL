@@ -1202,6 +1202,7 @@ window.C01 = window.C01 || {};
     root.querySelectorAll('[data-docs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openDocs(el.getAttribute('data-docs')); }; });
     root.querySelectorAll('[data-compass]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openCompass(el.getAttribute('data-compass')); }; });
     root.querySelectorAll('[data-plater]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.photoLater) C01.photoLater.open(el.getAttribute('data-plater')); }; });   /* v0.3.102 */
+    root.querySelectorAll('[data-plater-keep]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.photoLater) C01.photoLater.keep(el.getAttribute('data-plater-keep')); }; });   /* v0.3.122 (R12Y191U12) */
     root.querySelectorAll('[data-remind]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openRemind(el.getAttribute('data-remind')); }; });
     root.querySelectorAll('[data-csend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.open(el.getAttribute('data-csend'), el.hasAttribute('data-csend-off')); }; });   /* v0.3.63 */
     root.querySelectorAll('[data-dsend]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.domestic) C01.domestic.open(el.getAttribute('data-dsend'), el.hasAttribute('data-dsend-off')); }; });   /* v0.3.103 (R12Y132U2 · #470) */
@@ -5990,7 +5991,7 @@ window.C01 = window.C01 || {};
   function customsApi() {
     return { S: S, esc: esc, md: md, toast: toast, showModal: showModal, closeModal: closeModal, writeAction: writeAction, mkAction: mkAction,
       ivById: ivById, jstNow: jstNow, render: render, staffName: staffName, graphMode: graphMode, compassRecords: compassRecords, todayJst: todayJst, openTab: openTab,
-      isAdmin: isAdmin, manRefs: manRefs, nowHm: function () { return C01.PERMIT && C01.PERMIT.nowHm ? C01.PERMIT.nowHm() : jstNow().slice(11, 16); } };   /* isAdmin · nowHm = v0.3.89 (R12Y68) */   /* todayJst · openTab = v0.3.88 (R12Y67) */   /* compassRecords = v0.3.65 (#361) */
+      isAdmin: isAdmin, manRefs: manRefs, editQid: editQid, humanOf: function (r, iv) { return statusOf(r, iv, overlay()).human; }, nowHm: function () { return C01.PERMIT && C01.PERMIT.nowHm ? C01.PERMIT.nowHm() : jstNow().slice(11, 16); } };   /* isAdmin · nowHm = v0.3.89 (R12Y68) */   /* todayJst · openTab = v0.3.88 (R12Y67) */   /* compassRecords = v0.3.65 (#361) */
   }
   C01.app = { _api: customsApi, start: start, render: render, tick: tick, poll: poll, photoTabName: photoTabName, busy: busy, _rot: rotMap, ctDupWarn: ctDupWarn, _compassInput: function (ivNo) { var iv = ivById(ivNo); return iv ? compassInput(iv) : null; } };
 })();

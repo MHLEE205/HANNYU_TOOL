@@ -69,10 +69,60 @@ C01.photoLater = (function () {
       else h += ' <small class="c01-cphotolater" data-plater-wait title="写真はまだです — 写真の催促は続きます。届いたら通関業者に写真を送ってください">写真 後送 待ち</small>';
       return h;
     }
+    if (!p.eligible && !compassDone(iv)) return whyHtml(iv, p);       /* v0.3.122 (R12Y191U12): 開かない理由 (止めている CT) */
     if (!p.eligible || compassDone(iv)) return '';
     var t = String(p.opens_at || ''), open = !!t && Date.parse(nowIso()) >= Date.parse(t);
     if (!open || !actOn()) return ' <small class="c01-plater-soon" data-plater-soon title="' + esc('搬入票は全部届いています · 写真だけ未着 — ' + md16(t) + ' から 「写真後送で確認」 で Compass入力 · 通関書類送付 ができます') + '">写真後送 可（' + esc(md16(t)) + '〜）</small>';
     return '<button class="c01-btn-sub c01-plater" data-plater="' + esc(iv.iv_no) + '" title="搬入票は全部届いています · 写真だけ未着 — 確認すると Compass入力 · 通関書類送付 ができます">写真後送で確認</button>';
+  }
+  /* ── v0.3.122 (R12Y191U12 · 職員の問い合わせ): 「写真後送で確認」 が開かない IV — 止めている CT と理由 (エンジン iv.photo_later.why · 最大 3 行) ──
+     写真だけ待つ行がある IV (waiting_n ≥ 1) だけ · OTHER_RECHECK = その行の理由の文 (写真以外) · ほか = WHY の文 · why が無い (古いエンジン) = 今までどおり 何も出さない。
+     OTHER_RECHECK の行 (写真 0 · 搬入票の 5 項目は そろって一致 = エンジンが確かめ済み) = 「この値で確認」 → 5 項目を confirm_value (エンジン: 5 項目 全部 人の値 = その行は待たない) */
+  var KEEP_F = ['ct', 'seal', 'n_w', 't_w', 'bales'];
+  function rowOf(iv, cid) { return (iv.rows || []).filter(function (r) { return r.container_id === cid; })[0] || null; }
+  function keepLeft(iv, r) { var h = api().humanOf(r, iv) || {}; return KEEP_F.filter(function (f) { return !h[f]; }); }
+  function whyText(w) { return w.reason === 'OTHER_RECHECK' && (w.text || []).length ? String(w.text[0]) : (WHY[w.reason] || w.reason || ''); }
+  function whyHtml(iv, p) {
+    var esc = api().esc, ws = p.why || [];
+    if (!ws.length || !(p.waiting_n > 0)) return '';
+    var lines = ws.slice(0, 3).map(function (w) {
+      var r = rowOf(iv, w.container_id), btn = '';
+      if (w.reason === 'OTHER_RECHECK' && r && !r.has_photos && actOn()) {
+        btn = keepLeft(iv, r).length ? ' <button class="c01-btn-ghost2 c01-plater-keep" data-plater-keep="' + esc(iv.iv_no + '|' + w.container_id) + '" title="業者 · 原本で確かめて 5 項目が正しい時だけ">この値で確認</button>'
+          : ' <small class="t2" data-plater-kept>確認済（反映待ち）</small>';
+      }
+      return '<span class="c01-plater-why" data-plater-why="' + esc(w.container_id) + '">' + esc('写真後送できない理由: ' + (w.ct || (r && r.ct) || '（CT 不明）') + ' — ' + whyText(w)) + '</span>' + btn;
+    });
+    if (ws.length > 3) lines.push('<span class="c01-plater-why t2">ほか ' + (ws.length - 3) + ' 行</span>');
+    return ' <span class="c01-plater-whys" data-plater-whys>' + lines.join('<br>') + '</span>';
+  }
+  function keep(key) {
+    var a = api(), esc = a.esc, k = String(key || '').split('|'), iv = a.ivById(k[0]), r = iv && rowOf(iv, k[1]);
+    var w = iv && ((iv.photo_later || {}).why || []).filter(function (x) { return x.container_id === k[1]; })[0];
+    if (!iv || !r || !w) return;
+    var left = keepLeft(iv, r), h = a.humanOf(r, iv) || {};
+    var val = function (f) { return h[f] ? h[f].value : r[f]; };
+    var miss = left.filter(function (f) { var v = val(f); return v == null || v === ''; });
+    var tbl = '<table class="c01-permit-tbl c01-plater-tbl" data-plater-keeptbl><tr><th>CT番号</th><th>シール番号</th><th>正味重量</th><th>風袋重量</th><th>ベール数</th></tr><tr>' +
+      KEEP_F.map(function (f) { var v = val(f); return '<td class="' + (f === 'ct' || f === 'seal' ? 'mono' : 'r') + '">' + esc(v == null ? '' : v) + (h[f] ? ' <small class="t2">確認済</small>' : '') + '</td>'; }).join('') + '</tr></table>';
+    var html = '<div class="c01-mh"><b>この値で確認</b><span class="mono">' + esc(iv.iv_no) + '</span><span class="c01-flex"></span><button class="c01-btn-ghost2" data-close>閉じる</button></div><div class="c01-mb">' +
+      '<p class="c01-cbox c01-cy" data-plater-keepwhy><b>' + esc('写真後送できない理由: ' + (r.ct || '') + ' — ' + (w.text || []).join(' · ')) + '</b></p>' +
+      '<p>業者 · 原本で確かめて、下の 5 項目が正しい時だけ 「確認済にする」 を押してください。違う値は 行の ✎ 修正 で直してください。</p>' + tbl +
+      (miss.length ? '<p class="c01-warn2" data-plater-keepmiss>空欄の項目があります — ✎ 修正 で入力してください</p>' : '') +
+      '<p class="t2">確認する人: <b>' + esc((a.S.me && a.S.me.name) || '') + '</b> · 数分後の反映で 「写真後送で確認」 が出ます。</p>' +
+      '<p><button class="c01-btn-pri" id="plater-keep-go"' + (miss.length || !left.length ? ' disabled' : '') + '>確認済にする</button></p></div>';
+    a.showModal(html);
+    var m = document.getElementById('c01-modal'), go = m && m.querySelector('#plater-keep-go');
+    if (go) go.onclick = function () {
+      if (!a.S.me || !a.S.me.email) { a.toast('担当者を選んでください', 'error'); return; }
+      var chain = Promise.resolve();
+      left.forEach(function (f) {
+        var v = val(f);
+        chain = chain.then(function () { return a.writeAction(a.mkAction('confirm_value', { iv: iv.iv_no, ct: r.ct, field: f, value: f === 'ct' ? String(v) : v, source: C01.actSrc('搬入票'), queue_id: a.editQid(r, f) })); });
+      });
+      chain.then(function () { a.toast('確認しました — 数分後に 「写真後送で確認」 が出ます · ' + (r.ct || ''), 'ok'); a.closeModal(); a.render(); })
+        .catch(function () { /* writeAction が知らせる */ });
+    };
   }
   /* 行の 状況 の後ろ (写真が届いて値が違う · 一致) */
   function rowBadge(r) {
@@ -123,6 +173,6 @@ C01.photoLater = (function () {
       }).catch(function () { /* writeAction が知らせる */ });
     };
   }
-  return { on: on, actOn: actOn, rowState: rowState, ivLater: ivLater, headHtml: headHtml, rowBadge: rowBadge, open: open, confirmRec: confirmRec,
+  return { on: on, actOn: actOn, rowState: rowState, ivLater: ivLater, headHtml: headHtml, rowBadge: rowBadge, open: open, confirmRec: confirmRec, keep: keep, whyText: whyText,
     MSG: MSG, BODY_LINE: BODY_LINE, WHY: WHY, LABEL: '確認済（写真後送）' };
 })();

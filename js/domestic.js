@@ -570,12 +570,14 @@ C01.domestic = (function () {
     if (!window.confirm(msg)) return;
     if (again && !forDraft && !test && !window.confirm('この IV は もう送付済みです。本当にもう一度送りますか？')) return;
     st.busy = true; st.sendErr = ''; draw();
-    var share = null, built = null;
+    var share = null, built = null, stage = 'build';     /* v0.3.122 (R12Y191U12): 失敗した段 (_actions domestic_fail) */
     build().then(function (b) {
       built = b;
+      stage = 'check';
       var why = builtWhy(b);
       if (why.length) throw new Error(why.join(' · '));
       if (b.zip.length <= linkOverBytes()) return null;
+      stage = 'link';
       /* v0.3.121: 見積もりでは添付だったが 実際の zip が大きい → 本文の 「写真を添付」 を 「写真は下記リンク」 に (直していない本文の時だけ 1 行入れ替え) */
       st.body = linkBody(st.body);
       st.step = 'SharePoint に置いて リンクを作っています'; draw();
@@ -588,6 +590,7 @@ C01.domestic = (function () {
         return share;
       });
     }).then(function () {
+      stage = 'send';
       st.step = forDraft ? '下書きを作っています' : 'メールを送っています'; draw();
       var html = bodyHtml(st.body) + (share ? '<div data-dshare>写真: ' + share.files.map(function (f) { return '<a href="' + api().esc(f.url) + '">' + api().esc(f.name) + '</a>'; }).join(' ') + '（7 日間 有効）</div>' : '');
       var files = [{ name: built.xlsxName, b64: b64(built.xlsx), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }];
@@ -595,6 +598,7 @@ C01.domestic = (function () {
       return a.S.src.domesticSend({ replyToId: st.reply ? st.reply.id : null, newMail: !st.reply, conv: st.reply ? st.reply.conv : null, subject: subj, html: html,
         to: rc.to, cc: rc.cc, files: files, bkg: st.d.bkg, draftOnly: !!forDraft });
     }).then(function (res) {
+      stage = 'record';
       return a.writeAction(a.mkAction('domestic_sent', { iv: ivNo, ct: null, field: null, source: null,
         value: { test: !!res.test, draft: !!forDraft, again: again, subject: subj, to: res.to, cc: res.cc, files: [built.xlsxName].concat(share ? [] : [built.zipName]),
           internet_message_id: res.internet_message_id || '', route: st.reply ? 'reply' : 'new', buyer_how: (st.d.thread || {}).how || 'none',
@@ -616,11 +620,29 @@ C01.domestic = (function () {
       a.closeModal(); a.render();
     }).catch(function (e) {
       if (st) { st.busy = false; st.step = '完了'; st.sendErr = (forDraft ? '下書きを作れませんでした: ' : '送れませんでした: ') + e.message; draw(); }
+      if (stage !== 'record') failRec(ivNo, failStage(stage, e && e.message), e && e.message, forDraft, test);
     });
+  }
+  /* v0.3.122 (R12Y191U12 · U11 「リナイへ」 3): 失敗を _actions domestic_fail に残す (エンジンは記録だけ · 判定 · 催促 影響 0) — 段 · 理由の文 (先頭 300 字) · 版。
+     段 = build (写真を読む) · check (作ったものの検査) · link (SharePoint リンク) · attach (下書きへの添付) · verify (下書きの読み直し) · send (下書き · 送信 その他)。
+     記録の失敗は 画面を止めない */
+  function failStage(stage, msg) {
+    if (stage !== 'send') return stage;
+    var m = String(msg || '');
+    if (/^添付を付けられません/.test(m)) return 'attach';
+    if (/下書きの件名|下書きの宛先|添付ファイルが|買い手との会話ではありません/.test(m)) return 'verify';
+    return 'send';
+  }
+  function failRec(ivNo, stage, msg, forDraft, test) {
+    var a = api();
+    try {
+      var v = { stage: String(stage || 'send').slice(0, 40) + (forDraft ? ':draft' : test ? ':test' : ''), msg: String(msg || '').slice(0, 300), ver: String((C01.TOOL_INFO || {}).version || '').slice(0, 20) };
+      return a.writeAction(a.mkAction('domestic_fail', { iv: ivNo, ct: null, field: null, source: null, value: v })).catch(function () { return null; });
+    } catch (x) { return null; }
   }
 
   return { on: on, headerBtn: headerBtn, open: open, isL: isL, records: records,
     _xlsx: xlsx, _xlsxCheck: xlsxCheck, _readZip: readZip, _jpegClean: jpegClean, _jpegCheck: jpegCheck, _pngClean: pngClean, _textHits: textHits, _bodyHits: bodyHits,
     _recipWhy: recipWhy, _digitsRuns: digitsRuns, _zipNameBad: zipNameBad, _linkOverBytes: linkOverBytes, _linkBody: linkBody, _st: function () { return st; }, _blockers: function (f) { return st ? blockers(!!f) : null; }, _plan: function () { return st ? st.plan : null; },
-    _build: function () { return st ? build() : null; }, _builtWhy: function (b) { return st ? builtWhy(b) : null; }, _subject: function () { return st ? subject() : null; } };
+    _build: function () { return st ? build() : null; }, _failStage: failStage, _builtWhy: function (b) { return st ? builtWhy(b) : null; }, _subject: function () { return st ? subject() : null; } };
 })();
