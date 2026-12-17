@@ -359,7 +359,13 @@ C01.domestic = (function () {
     var esc = api().esc;
     return '<div style="font-family:\'Meiryo\',\'Yu Gothic\',sans-serif;font-size:10.5pt">' + esc(String(t || '')).replace(/\n/g, '<br>') + '</div>';
   }
-  function linkOverBytes() { var m = Number(cfg().linkOverMB); return (m > 0 ? m : 20) * 1048576; }
+  function linkOverBytes() {
+    var m = Number(cfg().linkOverMB), x = Number(cfg().attachMaxMB), b = (m > 0 ? m : 20) * 1048576;
+    return x > 0 ? Math.min(b, Math.floor(x * 1048576)) : b;    /* v0.3.121: 添付は 1 回で送れる大きさまで (attachMaxMB) */
+  }
+  /* v0.3.121: 放射線の写真は 大きさが一覧に無い (0) → 窓の見積もりより 実際の zip が大きいことがある */
+  function linkBody(t) { t = String(t || ''); return t.indexOf(LINE_MAIN) >= 0 ? t.replace(LINE_MAIN, LINE_LINK) : t; }
+  function sizeUnknown(plan) { return !!(plan && plan.files.some(function (f) { return !f.size; })); }
   function others(ivNo) {
     var out = [];
     (((api().S.jik || {}).ivs) || []).forEach(function (x) { if (x.iv_no !== ivNo) { out.push(x.iv_no); if (x.bkg_no) out.push(x.bkg_no); } });
@@ -560,7 +566,7 @@ C01.domestic = (function () {
     var rc = recips(), subj = fullSubject(forDraft), ivNo = st.iv.iv_no, test = testMode() && !forDraft;
     var again = !!lastLive(st.iv) || !!seenMail(ivNo);
     var msg = (forDraft ? '下書きを作ります（送りません）。' : test ? '【試験】 あなた (' + LEENAI.user.email + ') だけに送ります。' : '【実際に買い手へ送ります】 宛先 ' + rc.to.length + ' 件 · CC ' + rc.cc.length + ' 件') +
-      '\n件名: ' + subj + '\n添付: ' + xlsxName() + ' · ' + (st.plan.bytes > linkOverBytes() ? 'PHOTO.zip（リンク）' : st.plan.zipName) + '\nよろしいですか？';
+      '\n件名: ' + subj + '\n添付: ' + xlsxName() + ' · ' + (st.plan.bytes > linkOverBytes() ? 'PHOTO.zip（リンク）' : st.plan.zipName + (sizeUnknown(st.plan) ? '（大きい時は リンク）' : '')) + '\nよろしいですか？';
     if (!window.confirm(msg)) return;
     if (again && !forDraft && !test && !window.confirm('この IV は もう送付済みです。本当にもう一度送りますか？')) return;
     st.busy = true; st.sendErr = ''; draw();
@@ -570,6 +576,8 @@ C01.domestic = (function () {
       var why = builtWhy(b);
       if (why.length) throw new Error(why.join(' · '));
       if (b.zip.length <= linkOverBytes()) return null;
+      /* v0.3.121: 見積もりでは添付だったが 実際の zip が大きい → 本文の 「写真を添付」 を 「写真は下記リンク」 に (直していない本文の時だけ 1 行入れ替え) */
+      st.body = linkBody(st.body);
       st.step = 'SharePoint に置いて リンクを作っています'; draw();
       var src = a.S.src, days = 7, exp = new Date(Date.now() + days * 864e5).toISOString();
       if (typeof src.customsShareUpload !== 'function') throw new Error('写真が大きく リンクを作れません');
@@ -613,6 +621,6 @@ C01.domestic = (function () {
 
   return { on: on, headerBtn: headerBtn, open: open, isL: isL, records: records,
     _xlsx: xlsx, _xlsxCheck: xlsxCheck, _readZip: readZip, _jpegClean: jpegClean, _jpegCheck: jpegCheck, _pngClean: pngClean, _textHits: textHits, _bodyHits: bodyHits,
-    _recipWhy: recipWhy, _digitsRuns: digitsRuns, _zipNameBad: zipNameBad, _st: function () { return st; }, _blockers: function (f) { return st ? blockers(!!f) : null; }, _plan: function () { return st ? st.plan : null; },
+    _recipWhy: recipWhy, _digitsRuns: digitsRuns, _zipNameBad: zipNameBad, _linkOverBytes: linkOverBytes, _linkBody: linkBody, _st: function () { return st; }, _blockers: function (f) { return st ? blockers(!!f) : null; }, _plan: function () { return st ? st.plan : null; },
     _build: function () { return st ? build() : null; }, _builtWhy: function (b) { return st ? builtWhy(b) : null; }, _subject: function () { return st ? subject() : null; } };
 })();

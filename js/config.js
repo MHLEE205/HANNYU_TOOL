@@ -7,7 +7,7 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.120',
+  version: '0.3.121',
   date: '2026-12-10',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
@@ -117,6 +117,10 @@ C01.DOMESTIC = {
   enabled: true,
   sendTest: false,   /* 12/08 決定 #471 · 実際の送信 */
   linkOverMB: 20,
+  /* v0.3.121 (R12Y191U11): 写真 zip がこれより大きい = 添付にせず SharePoint のリンク。Outlook の 3 MB を超える添付 (アップロード セッション) は
+     この TOOL でまだ一度も成功した記録が無く、12/17 の L IV 2 件 (zip 3.2 MB · 5.4 MB) が 下書きで保存 で止まった → 1 回で送れる大きさ (2.9 MB) まで添付 ·
+     それより大きい = 通関の リンク送付 と同じ置き場所 (7 日 · 実績あり)。大きい添付に戻す時は 下書き で 1 回確かめてから 0 (= linkOverMB だけ) に */
+  attachMaxMB: 2.9,
   m3PerCt: 40
 };
 

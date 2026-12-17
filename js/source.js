@@ -703,7 +703,8 @@ C01.sources = (function () {
       });
     var attach = function (f) {
       var bytes = Math.floor(f.b64.length * 3 / 4);
-      if (bytes <= 3 * 1024 * 1024) return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments', { '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: f.b64 });
+      /* v0.3.121: 1 回の POST は 2.9 MB まで (base64 で 4 MB の上限を超えない · 通関と同じ) */
+      if (bytes <= 2900000) return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments', { '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type, contentBytes: f.b64 });
       return J('POST', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments/createUploadSession', { AttachmentItem: { attachmentType: 'file', name: f.name, size: bytes, contentType: f.type } }).then(function (us) {
         var bin = atob(f.b64), u8 = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -720,7 +721,10 @@ C01.sources = (function () {
       });
     };
     return first.then(function () {
-      return fs.reduce(function (p, f) { return p.then(function () { return attach(f); }); }, Promise.resolve());
+      return fs.reduce(function (p, f) { return p.then(function () { return attach(f); }); }, Promise.resolve()).catch(function (e) {
+        /* v0.3.121: 下書きを作った後の 添付の失敗 = 途中の下書きが残る → 職員に伝える */
+        throw new Error('添付を付けられません: ' + e.message + '（途中の下書きが Outlook の 下書き フォルダに残っています — 削除してください）');
+      });
     }).then(function () {
       return Promise.all([J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '?$select=subject,toRecipients,ccRecipients,bccRecipients,internetMessageId,conversationId'),
         J('GET', 'me/messages/' + encodeURIComponent(draft.id) + '/attachments?$select=name,size,isInline,contentType')]);

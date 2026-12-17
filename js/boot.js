@@ -87,7 +87,32 @@
     addLocalButtons();
   }
 
+  /* v0.3.121 (R12Y191U11): 公開された版と 今の画面の版 が違う = 上に 1 行 (開いたままの画面は 古い js のまま動く → Ctrl+F5 を案内)
+     公開ページ (github.io) の時だけ · js/config.js を キャッシュなしで GET · 起動 5 秒後 · 10 分ごと · 画面に戻った時 */
+  var VER_RE = /version:\s*'([0-9.]+)'/;
+  function verCheck() {
+    if (!/\.github\.io$/.test(location.hostname) || !window.fetch) return;
+    fetch('js/config.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = VER_RE.exec(t || '');
+      if (m) verShow(m[1]);
+    }).catch(function () { /* 読めない時は 何もしない */ });
+  }
+  function verShow(pub) {
+    var old = document.getElementById('c01-newver');
+    if (!pub || pub === I.version) { if (old) old.remove(); return; }
+    if (old) return;
+    var d = document.createElement('div');
+    d.id = 'c01-newver';
+    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#c0392b;color:#fff;padding:6px 12px;font-size:14px;text-align:center';
+    d.textContent = '新しい版 v' + pub + ' が公開されています（この画面は v' + I.version + '）— Ctrl+F5 で画面を更新してください';
+    document.body.appendChild(d);
+  }
+  C01._verShow = verShow;
+
   window.addEventListener('DOMContentLoaded', function () {
+    setTimeout(verCheck, 5000);
+    setInterval(verCheck, 600000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) verCheck(); });
     if (!window.LEENAI || !LEENAI.init) { fallbackSplash('共通ファイルの読み込みに失敗しました'); return; }
     LEENAI.init({
       sys: I.sys, name: I.name, version: I.version, date: I.date, desc: I.desc,
