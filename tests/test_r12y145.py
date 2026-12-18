@@ -8,6 +8,7 @@
 사용: python tests/test_r12y145.py [--engine 엔진 레포]"""
 import argparse
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -19,6 +20,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = {"checks": [], "console_errors": []}
 
 
@@ -85,7 +87,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.110", page.title().endswith("v0.3.114"), page.title())
+            ok("판 0.3.110", page.title().endswith("v" + CFG_VER), page.title())
             page.evaluate("() => { if (!C01.state.me) C01.state.me = {code: 'STAFF_A', email: 'staff_a@example.invalid', name: 'STAFF_A'}; window.confirm = () => true; }")
             keyof = "cid => { let k = null; C01.state.jik.ivs.forEach(iv => iv.rows.forEach(r => { if (r.container_id === cid) k = document.querySelector('tr.c01-row[data-key*=\"' + r.ct + '\"]') ? document.querySelector('tr.c01-row[data-key*=\"' + r.ct + '\"]').getAttribute('data-key') : null; })); return k; }"
             k = page.evaluate(keyof, cid)

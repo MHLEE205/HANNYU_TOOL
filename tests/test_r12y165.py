@@ -22,6 +22,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = {"checks": [], "console_errors": []}
 
 
@@ -85,7 +86,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.114", page.title().endswith("v0.3.114"), page.title())
+            ok("판 0.3.114", page.title().endswith("v" + CFG_VER), page.title())
             btns = page.locator(".c01-docbtn")
             pick = None
             for j in range(btns.count()):

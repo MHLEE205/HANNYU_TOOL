@@ -5,6 +5,7 @@
  Q2 通関書類 창 코드: 写真・搬入票 一覧을 못 읽으면 「再読み込み」 단추 (data-cphreload) · 누르면 一覧 다시 읽기 (loadPh) — 정적 확인   콘솔 오류 0
 사용: python tests/test_r12y137u2.py"""
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from test_r12y137u1 import open_page   # noqa: E402
 import test_r12y137u1 as U1   # noqa: E402
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = U1.RES
 ok = U1.ok
 
@@ -53,7 +55,7 @@ def q2():
     ok("Q2 단추 = loadPh 다시 · 실패 표시 지움 · 다시 그림", "loadPh(ivNo).then(function () { if (st && st.iv === ivNo) { st.shareFail = ''; draw(); } })" in s)
     ok("Q2 처음 읽기도 같은 loadPh", "var pPh = shareCfg() !== 'off' ? loadPh(ivNo) : Promise.resolve();" in s)
     v = (TOOL / "js" / "config.js").read_text(encoding="utf-8")
-    ok("판 0.3.107", "version: '0.3.114'" in v)
+    ok("판 0.3.107", re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", CFG_VER) is not None and f"version: '{CFG_VER}'" in v)
 
 
 def main():

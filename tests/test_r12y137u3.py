@@ -5,10 +5,12 @@
  R3 판 0.3.107
 사용: python tests/test_r12y137u3.py"""
 import json
+import re
 import sys
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = []
 
 
@@ -27,7 +29,7 @@ def main():
     blk = s[i:i + 500]
     ok("R2 写真後送 = PHOTO 뺌 · extra_table", "later(st)" in blk and "k !== 'PHOTO'" in blk and "rq.extra_table = rq.extra.slice()" in blk)
     v = (TOOL / "js" / "config.js").read_text(encoding="utf-8")
-    ok("R3 판 0.3.107", "version: '0.3.114'" in v)
+    ok("R3 판 0.3.107", re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", CFG_VER) is not None and f"version: '{CFG_VER}'" in v)
     print(json.dumps({"ok": sum(RES), "ng": len(RES) - sum(RES)}))
     sys.exit(0 if all(RES) else 1)
 

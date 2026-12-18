@@ -6,6 +6,7 @@
  C4 console error 0
 사용: python tests/test_r12y155.py"""
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -17,6 +18,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = {"checks": [], "console_errors": []}
 IV_PAST = "FAK9901-01"                      # 가명 IV (実況表 에 없음)
 QID_PAST, QID_NOW = "f0e1a0000000155a", "f0e1a0000000155b"
@@ -79,7 +81,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.110", page.title().endswith("v0.3.114"), page.title())
+            ok("판 0.3.110", page.title().endswith("v" + CFG_VER), page.title())
             page.evaluate("q => { C01.state.view = 'input'; C01.state.qkind = 'all'; C01.state.qsel = q; C01.app.render(); }", QID_PAST)
             page.wait_for_timeout(300)
             item = page.locator(".c01-item[data-q='%s']" % QID_PAST)

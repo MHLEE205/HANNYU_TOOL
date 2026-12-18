@@ -11,6 +11,7 @@
 사용: python tests/test_r12y141.py [--engine 엔진 레포]"""
 import argparse
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -22,6 +23,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 TOOL = Path(__file__).resolve().parent.parent
+CFG_VER = re.search(r"version: '([0-9.]+)'", (TOOL / "js" / "config.js").read_text(encoding="utf-8")).group(1)   # R12Y191U22C: 판 = config.js 한 곳에서 읽음 (예전 판 고정 줄 없앰)
 RES = {"checks": [], "console_errors": []}
 IV = "TST2611-01"
 
@@ -95,7 +97,7 @@ def main():
             if page.locator("[data-port='all']").count():
                 page.click("[data-port='all']")
             page.wait_for_timeout(400)
-            ok("판 0.3.108", page.title().endswith("v0.3.114"), page.title())
+            ok("판 0.3.108", page.title().endswith("v" + CFG_VER), page.title())
             ok("S1 slotOrder = seq 순 (배열 순서와 다름)", page.evaluate("ivn => C01.slotOrder(C01.state.jik.ivs.find(x => x.iv_no === ivn)).map(s => s.slot_guid)", IV) == seq_order
                and seq_order != [s["slot_guid"] for s in iv["slots"]], seq_order)
             keyjs = 'ct => [...document.querySelectorAll("tbody[data-iv=\'%s\'] tr.c01-row")].map(t => t.getAttribute("data-key")).find(k => k && k.includes(ct))' % IV
