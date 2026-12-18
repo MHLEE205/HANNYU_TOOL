@@ -94,6 +94,11 @@ C01.customs = (function () {
       return (x.kind === 'CHANGE' ? '変更通知 — ' : '') + (PERMIT_WHY[x.why] || x.why) + ' (' + String(x.received_at || '').slice(0, 16).replace('T', ' ') + ' 受信)';
     }).join(' · ');
   }
+  /* v0.3.123 (R12Y191U22B): パスワード付き ZIP をエンジンが開いたが 中身は ACL / DR だけ (エンジン iv.zip_no_permit) — 「許可なし」 の横に 1 行だけ (表示だけ) */
+  var ZIP_NO_PERMIT_TEXT = 'ZIPの中身はACL/DRのみ（許可書はまだ）';
+  function zipNote(iv) {
+    return iv && iv.zip_no_permit ? ' <small class="c01-permit-zipnote" data-permit-zipnote>' + api().esc(ZIP_NO_PERMIT_TEXT) + '</small>' : '';
+  }
   function permitBadge(g) {
     var a = api(), esc = a.esc, iv = g.iv, s = permitState(iv);
     if (!s) return '';
@@ -108,9 +113,9 @@ C01.customs = (function () {
     }
     if (s.st === 'check') return s.late ? chk('本日 CY CUT · ' + noneHour() + ' を過ぎました — ').replace('c01-permit c01-permit-chk"', 'c01-permit c01-permit-chk c01-permit-late"') :
       chk('輸出許可書らしい書類が届きましたが エンジンが決められません — ');
-    if (s.st === 'none') return s.today ?
+    if (s.st === 'none') return (s.today ?
       '<span class="c01-permit c01-permit-none" data-permit-none data-permit-today title="本日 CY CUT · ' + esc(noneHour()) + ' を過ぎても 輸出許可書 が届いていません（通関業者に確認 · エンジンの見落としの可能性 — 管理者へ）">許可なし</span>' :
-      '<span class="c01-permit c01-permit-none" data-permit-none title="CY CUT を過ぎても 輸出許可書 のメールが見つかりません（通関業者の返信 · エンジンの見落としの可能性 — 管理者へ）">許可なし</span>';
+      '<span class="c01-permit c01-permit-none" data-permit-none title="CY CUT を過ぎても 輸出許可書 のメールが見つかりません（通関業者の返信 · エンジンの見落としの可能性 — 管理者へ）">許可なし</span>') + zipNote(iv);
     if (s.st === 'wait_cut') return '<span class="c01-permit c01-permit-cut" data-permit-wait-cut title="本日 CY CUT · 輸出許可書 はまだ届いていません — ' + esc(noneHour()) + ' までに届かなければ 「許可なし」（赤）">許可待ち（本日CUT）</span>';
     return '<span class="c01-permit c01-permit-wait" data-permit-wait title="通関書類は送付済 · 輸出許可書はまだ届いていません（通関業者の返信を待っています）">許可待ち</span>';
   }
