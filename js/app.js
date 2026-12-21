@@ -1668,7 +1668,21 @@ window.C01 = window.C01 || {};
     if (R.slotChange === 'all') return true;
     return !!(S.me && (R.adminUsers || []).indexOf(S.me.email) >= 0);
   }
-  function slotOf(iv, r, ov) { var a = ov.bySlot[iv.iv_no + '|' + r.ct]; return a ? a.value.slot_guid : (r.slot_guid || null); }
+  /* v0.3.124 (R12Y191U26B Part 0-6): 枠変更 の記録 (IV|CT) を 「いまの枠」 に使うのは エンジンがその記録をこの行に付けた時 (r.slot_change.action_id が同じ) か
+     まだエンジンが読んでいない新しい記録 (meta.generated_at の 15 分前より後) だけ。それ以外 (前の行 = 書類だけの行 に付いた記録 · 付かなかった記録) は
+     エンジンの行の枠 (r.slot_guid) — 付いていない枠が 「いまの枠」 になって選べなくなるのを防ぐ。 */
+  var SLOT_PENDING_MS = 15 * 60 * 1000;
+  function slotAct(iv, r, ov) {
+    var a = ov.bySlot[iv.iv_no + '|' + r.ct];
+    if (!a) return null;
+    if (r.slot_change && r.slot_change.action_id === a.action_id) return a;
+    var gen = S.meta && S.meta.generated_at ? Date.parse(S.meta.generated_at) : NaN;
+    var at = Date.parse(a.at || '');
+    if (isNaN(gen) || isNaN(at) || at > gen - SLOT_PENDING_MS) return a;
+    return null;
+  }
+  C01.slotAct = slotAct;
+  function slotOf(iv, r, ov) { var a = slotAct(iv, r, ov); return a ? a.value.slot_guid : (r.slot_guid || null); }
   function slotLabel(iv, guid) {
     var ss = iv.slots || [];
     for (var i = 0; i < ss.length; i++) {
@@ -1677,14 +1691,15 @@ window.C01 = window.C01 || {};
     return guid ? '（一覧にない枠）' : '（枠なし）';
   }
   function slotInfo(iv, r, ov) {
-    var a = ov.bySlot[iv.iv_no + '|' + r.ct];
-    if (a) return { action_id: a.action_id, by: a.by, at: a.at, before: a.value.slot_before || null, after: a.value.slot_guid, swap_ct: a.value.swap_ct || null };
+    var a = slotAct(iv, r, ov);
+    var carried = !!(r.slot_change && r.slot_change.carried);
+    if (a) return { action_id: a.action_id, by: a.by, at: a.at, before: a.value.slot_before || null, after: a.value.slot_guid, swap_ct: a.value.swap_ct || null, carried: carried };
     return r.slot_change || null;
   }
   function staffName(email) { var s = staffList().filter(function (x) { return x.email === email; })[0]; return s ? (s.name || s.code) : (email || ''); }
   function slotInfoText(iv, si) {
     return 'スロット変更 · ' + staffName(si.by) + ' · ' + String(si.at || '').slice(0, 16).replace('T', ' ') + ' · ' + slotLabel(iv, si.before) + ' → ' + slotLabel(iv, si.after) +
-      (si.swap_ct ? ' · 入れ替え ' + si.swap_ct : '');
+      (si.swap_ct ? ' · 入れ替え ' + si.swap_ct : '') + (si.carried ? ' · 前の行での枠変更を引き継ぎ' : '');
   }
   function c2(v, t) { return '<td class="c-wrap"><span class="c01-clamp" title="' + esc(t !== undefined ? t : (v || '')) + '">' + esc(v || '') + '</span></td>'; }
   function c1(v, cls, t) { return '<td class="c-cut' + (cls ? ' ' + cls : '') + '" title="' + esc(t !== undefined ? t : (v || '')) + '">' + esc(v || '') + '</td>'; }
