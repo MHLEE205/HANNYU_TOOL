@@ -1127,6 +1127,7 @@ window.C01 = window.C01 || {};
         '<span class="c01-flex"></span>' +
         (holdOpenN(iv.iv_no, ov) ? '<button class="c01-btn-sub c01-holdlink" data-holdiv="' + esc(iv.iv_no) + '" title="保留中のメールにこの IV の書類らしいファイルがあります（確認・入力「業者・IV 未定」）">候補書類あり (' + holdOpenN(iv.iv_no, ov) + ')</button>' : '') +
         (otherList(iv, ov).length ? '<button class="c01-btn-sub c01-otherct" data-otherct="' + esc(iv.iv_no) + '" title="「他社のコンテナ」にした行（写真・書類をこの IV から外しています · 元に戻せます）">他社のコンテナ ' + otherList(iv, ov).length + '</button>' : '') +
+        (linkList(iv, ov).length ? '<button class="c01-btn-sub c01-linked" data-linkediv="' + esc(iv.iv_no) + '" title="「IVに連結」した書類（今日 · 前日の記録 · 元に戻せます）">追加書類 ' + linkList(iv, ov).length + '</button>' : '') +   /* v0.3.126 (R12Y191U36 Part 0-a) */
         /* v0.3.26 (R8B Part E-2 · 決定 #219): 通関書類 (D/R · E/D · 輸出許可書) = 参考 · 値には使わない (エンジン customs_docs) */
         ((iv.customs_docs || []).length ? '<button class="c01-btn-sub c01-customs" data-customs="' + esc(iv.iv_no) + '" title="通関業者から届いた書類（参考 · 値には使いません）">通関書類 ' + iv.customs_docs.length + '</button>' : '') +
         remindRoundHtml(iv) +                                     /* v0.3.40 (R9M Part B-2) */
@@ -1211,6 +1212,7 @@ window.C01 = window.C01 || {};
     root.querySelectorAll('[data-csdocs]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openSentDocs(el.getAttribute('data-csdocs')); }; });   /* v0.3.105 (R12Y137U1) */
     root.querySelectorAll('[data-permitck]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); if (C01.customs) C01.customs.openPermitCheck(el.getAttribute('data-permitck')); }; });   /* v0.3.89 (R12Y68) */
     root.querySelectorAll('[data-otherct]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openOtherCts(el.getAttribute('data-otherct')); }; });
+    root.querySelectorAll('[data-linkediv]').forEach(function (el) { el.onclick = function (ev) { ev.stopPropagation(); openLinked(el.getAttribute('data-linkediv')); }; });   /* v0.3.126 */
     root.querySelectorAll('[data-same]').forEach(function (el) {
       el.onclick = function (ev) { ev.stopPropagation(); S.view = 'input'; S.qkind = SAME; S.qiv = null; S.qsel = el.getAttribute('data-same'); render(); };
     });
@@ -2463,6 +2465,50 @@ window.C01 = window.C01 || {};
   /* ── v0.3.26 (R8B Part E-2 · 決定 #219): 通関書類 (参考) — 通関業者のメール (D/R · E/D · 輸出許可書) · 値には使わない · 開くだけ ── */
   /* ── v0.3.27 (R8C Part F · 決定 #226): 「他社のコンテナ」 — 他の会社のコンテナ 1 台 (写真 + 書類) が当社のメールに混ざった時。
      その CT の写真と書類だけ この IV から外す (同じメールの他の CT はそのまま · 原本は消さない · 元に戻す · 次の判定で枠が空く) ── */
+  /* v0.3.126 (R12Y191U36 Part 0-a): 「IVに連結」 した書類 — カードは処理すると確認・入力から消える (カードの 「元に戻す」 が出ない) ので
+     IV の見出し 「追加書類 n」 からも 元に戻す。読むのは _actions の記録 (今日 · 前日 = 30 秒ごとに読む範囲) だけ · 元に戻すと 押す記録 (undo) は
+     カードの 「元に戻す」 と同じ (undoLinkChain · 「連結して確認」 の値も両方) · 判定の決まりは変えない (エンジンの undo と同じ記録) */
+  function linkList(iv, ov) {
+    if ((C01.RULES || {}).linkUndoList === false) return [];
+    return allActions().filter(function (a) { return a.action === 'link_iv' && a.iv === iv.iv_no && a.action_id && !(ov.undone && ov.undone[a.action_id]); });
+  }
+  function undoLinkChain(aid, qid, ivNo, ct) {
+    var ov0 = overlay();
+    var more = qid ? allActions().filter(function (x) {
+      return x.queue_id === qid && (x.action === 'confirm_value' || x.action === 'manual_input') && !(ov0.undone && ov0.undone[x.action_id]);
+    }) : [];
+    var chain = writeAction(mkAction('undo', { iv: ivNo || null, ct: ct || null, field: null, value: { action_id: aid }, source: null, queue_id: null }));
+    more.forEach(function (x) {
+      chain = chain.then(function () { return writeAction(mkAction('undo', { iv: x.iv || null, ct: x.ct || null, field: null, value: { action_id: x.action_id }, source: null, queue_id: null })); });
+    });
+    return chain.then(function () { return more.length; });
+  }
+  function linkModeText(v) {
+    v = v || {};
+    return v.mode === 'attach' ? '既にある行の追加書類' : v.move_to_slot ? '今の行を移して連結' : v.scope === 'packer_all' ? '業者の空き枠すべて' : '枠に連結';
+  }
+  function openLinked(ivNo) {
+    var iv = ivById(ivNo), ov = overlay();
+    var xs = iv ? linkList(iv, ov) : [];
+    S.modal = { kind: 'linked', iv: ivNo };
+    var html = '<div class="c01-mh"><b>追加書類（IVに連結）</b><span class="mono">' + esc(ivNo) + '</span><span class="t2">BKG ' + esc(iv ? iv.bkg_no : '') + '</span>' +
+      '<span class="c01-flex"></span><button class="c01-btn-ghost2" data-close>閉じる</button></div><div class="c01-mb">' +
+      '<p class="c01-note2">この IV に 「IVに連結」 した書類です（今日 · 前日の記録）。間違いなら 「元に戻す」 — 次の判定で 連結の前に戻ります。</p><ul class="c01-customs-list" id="linked-list">' +
+      xs.map(function (x, i) {
+        var v = x.value || {}, nm = (v.names || []).slice(0, 3).join(' · ') + ((v.names || []).length > 3 ? ' …' : '');
+        return '<li><span>' + esc(nm || '（ファイル名なし）') + '</span> <span class="t2">' + esc(linkModeText(v)) + ' · ' + esc(staffName(x.by)) + ' · ' +
+          esc(String(x.at || '').slice(0, 16).replace('T', ' ')) + '</span> <button class="c01-btn-sub" data-lnkundo="' + i + '">元に戻す</button></li>';
+      }).join('') + '</ul></div>';
+    showModal(html);
+    $('c01-modal').querySelectorAll('[data-lnkundo]').forEach(function (b) {
+      b.onclick = function () {
+        if (!S.me) { toast('担当者を選んでください（右上）', 'warn'); return; }
+        var x = xs[+b.getAttribute('data-lnkundo')];
+        if (!window.confirm('この連結を元に戻しますか？\n（次の判定で 連結の前に戻ります · 書類は 確認・入力 に戻ります）')) return;
+        undoLinkChain(x.action_id, x.queue_id, ivNo, x.ct).then(function (n) { closeModal(); render(); toast(n ? '元に戻しました（連結 + 確認した値 ' + n + '）' : '元に戻しました（次の判定で反映）', 'success'); });
+      };
+    });
+  }
   function otherList(iv, ov) {
     var out = (iv.other_cts || []).filter(function (x) { return !(ov.undone && ov.undone[x.action_id]); });
     var seen = {};
@@ -4243,16 +4289,10 @@ window.C01 = window.C01 || {};
     if (!S.me) { S.qmsg[q.queue_id] = '担当者を選んでください（右上）'; render(); return; }
     var st = queueState(q, overlay());
     if (!st.aid) return;
-    var a = mkAction('undo', { iv: q.iv_no || null, ct: q.ct || null, field: null, value: { action_id: st.aid }, source: null, queue_id: null });
-    /* v0.3.46 (R9X Part 00-2): 「連結して確認」 = 同じ queue の値の確認も 元に戻す (両方) */
-    var ov0 = overlay(), more = st.act === 'link_iv' ? allActions().filter(function (x) {
-      return x.queue_id === q.queue_id && (x.action === 'confirm_value' || x.action === 'manual_input') && !(ov0.undone && ov0.undone[x.action_id]);
-    }) : [];
-    var chain = writeAction(a);
-    more.forEach(function (x) {
-      chain = chain.then(function () { return writeAction(mkAction('undo', { iv: x.iv || null, ct: x.ct || null, field: null, value: { action_id: x.action_id }, source: null, queue_id: null })); });
+    /* v0.3.46 (R9X Part 00-2): 「連結して確認」 = 同じ queue の値の確認も 元に戻す (両方) · v0.3.126: 見出し 「追加書類」 と同じ関数 */
+    undoLinkChain(st.aid, st.act === 'link_iv' ? q.queue_id : null, q.iv_no, q.ct).then(function (n) {
+      render(); toast(n ? '元に戻しました（連結 + 確認した値 ' + n + '）' : '元に戻しました', 'success');
     });
-    chain.then(function () { render(); toast(more.length ? '元に戻しました（連結 + 確認した値 ' + more.length + '）' : '元に戻しました', 'success'); });
   }
   /* ── v0.3.23 (R7W Part D · 決定 #206): 業者・IV 未定 = 「IVに連結」 — 担当者が BKG / IV を入れ (候補 · 前に連結した IV が上) → そのブッキングの枠を選ぶ (必須)
      安全: 無い BKG / IV = 選べない · 書類の業者 ≠ 枠の業者 = 確認窓 · もう行がある枠 = 確認窓 · 元に戻す · 人が選んだ枠 = エンジンが固定 (s2_human_link_iv) ── */

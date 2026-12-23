@@ -7,8 +7,8 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.124',
-  date: '2026-12-18',
+  version: '0.3.126',
+  date: '2026-12-24',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
 
@@ -51,7 +51,10 @@ C01.RULES = {
   inspDoc: true,
   /* ⑮ v0.3.108 (R12Y141 Part 1 · D-262 (나) · #479): 「⋯ この行の操作」 → 「写真を移す」 — 写真を選んで 同じ IV の 別の CT の行へ (_actions assign_photos ·
         誰 · いつ · 何枚 · どこ → どこ · 元に戻す)。エンジン act_assign_from_row が on の時だけ true (off のエンジンは CT の行の写真を受け付けない) */
-  movePhotos: true
+  movePhotos: true,
+  /* ⑯ v0.3.126 (R12Y191U36 Part 0-a): IV の見出し 「追加書類 n」 — 「IVに連結」 した書類 (今日 · 前日の _actions) を 元に戻す (処理したカードが 確認・入力 から消えた後も)。
+        押す記録はカードの 「元に戻す」 と同じ undo (エンジン Applier の undo · 判定の決まりは変わらない) · false = 出さない */
+  linkUndoList: true
 };
 
 /* データの読み先: 'graph' (R7A — Microsoft 365 ログイン → SharePoint ドキュメント / PHOTO_V2 · v0.3.29 まで HANNYU_TOOL) / 'local' (127.0.0.1 サーバー or フォルダ選択 · プレビュー) */
