@@ -902,6 +902,8 @@ window.C01 = window.C01 || {};
         var cand = x.st === '受信中' && r.cand ? r.cand : null;
         if (cand) wait = '受信中・候補あり' + (cand.level === 'bkg' ? '（BKG）' : '') + ' · ' + wait;
         if (upd && x.st === '受信中') wait += ' · ' + upd;
+        /* v0.3.127 (R12Y191U40 Part 0 · エンジン tool_dup_photo_note · rows[].dup_photo): 写真が全部 別IVで登録済みの写真と同じ (業者が前の写真を再送) = 写真待ちの理由 1 行 (表示だけ) */
+        if (x.st === '受信中' && r.dup_photo && (C01.RULES || {}).dupPhotoNote !== false) wait = (wait ? wait + ' · ' : '') + (r.dup_photo.text || '同じ写真が別IVで登録済み（業者に再送依頼）');
         /* v0.3.96 (R12Y89 · #449): ▲ 書類作成中 に職員が入れた写真 (エンジン写真 0 の CT · エンジン rows[].manual_photo · 表示だけ) */
         /* v0.3.97 (R12Y91): リレー記録 (エンジン iv.customs_sent_manual.manual_photo · 枚数なし) も同じ表示 · 両方ある時は ▲ 枚数を優先 (一つだけ) */
         var relayMp = iv.customs_sent_manual && iv.customs_sent_manual.manual_photo;

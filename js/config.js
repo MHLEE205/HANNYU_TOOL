@@ -7,7 +7,7 @@ window.C01 = window.C01 || {};
 C01.TOOL_INFO = {
   sys: 'C-01',
   name: '搬入票',
-  version: '0.3.126',
+  version: '0.3.127',
   date: '2026-12-24',
   desc: '実況表 · 確認・入力 · 写真 · Compass入力 · 催促プレビュー · 通関書類送付（Microsoft 365 でログイン → SharePoint PHOTO_V2 のデータを表示）'
 };
@@ -54,7 +54,9 @@ C01.RULES = {
   movePhotos: true,
   /* ⑯ v0.3.126 (R12Y191U36 Part 0-a): IV の見出し 「追加書類 n」 — 「IVに連結」 した書類 (今日 · 前日の _actions) を 元に戻す (処理したカードが 確認・入力 から消えた後も)。
         押す記録はカードの 「元に戻す」 と同じ undo (エンジン Applier の undo · 判定の決まりは変わらない) · false = 出さない */
-  linkUndoList: true
+  linkUndoList: true,
+  /* ⑰ v0.3.127 (R12Y191U40 Part 0): 受信中 の行の写真が 全部 別IVで登録済みの写真と同じ (エンジン rows[].dup_photo) = 「同じ写真が別IVで登録済み（業者に再送依頼）」 を 写真待ち の後ろに (表示だけ) · false = 出さない */
+  dupPhotoNote: true
 };
 
 /* データの読み先: 'graph' (R7A — Microsoft 365 ログイン → SharePoint ドキュメント / PHOTO_V2 · v0.3.29 まで HANNYU_TOOL) / 'local' (127.0.0.1 サーバー or フォルダ選択 · プレビュー) */

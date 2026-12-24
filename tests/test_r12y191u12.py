@@ -182,7 +182,7 @@ def domestic_part(br, engine):
             page.evaluate(post)
             new = fails()[n0:]
             v = (new[0].get("value") or {}) if new else {}
-            ok(f"D2 {stage} 실패 = domestic_fail 1 · stage {stage}:draft · ver 0.3.126", len(new) == 1 and v.get("stage") == stage + ":draft" and v.get("ver") == "0.3.126"
+            ok(f"D2 {stage} 실패 = domestic_fail 1 · stage {stage}:draft · ver 0.3.127", len(new) == 1 and v.get("stage") == stage + ":draft" and v.get("ver") == "0.3.127"
                and 0 < len(v.get("msg") or "") <= 300 and new[0].get("iv"), v)
             errs = SC.check_obj(new[0], "action") if new else ["없음"]
             ok(f"D2 {stage} 엔진 스키마 오류 0", errs == [], errs[:3])
