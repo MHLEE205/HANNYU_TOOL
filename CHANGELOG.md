@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.128 (2026-12-25) — R12Y191U56 Part 0: カードの値ボタンの出処 EIR・計量票
+
+- エンジン v0.5.322 `out_src_name_doc_type` で、EIR・計量票 の値は `field_source_names` が 「EIR」「計量票」 になる (field_sources src・values は 「搬入票」 のまま)。
+- `js/app.js`: 「値の違い」 の値ボタンの出処の名前を `altName()` (同じ出処・値の field_sources 項目の `srcName()`) で表示。押した時の出処 (src) は変えない (表示だけ)。
+- `js/config.js`: 版 0.3.128 · 試験 `tests/test_ui.py` R12Y191U56 3 件 · 版の文字 試験。
+
 ## 0.3.127 (2026-12-24) — R12Y191U40 Part 0: 受信中 「写真待ち」 の理由 「同じ写真が別IVで登録済み」
 
 - 業者が前のメール (別 IV · 別コンテナ) の写真をそのまま送った時、エンジンは同じ写真を付けないため 行は 「写真待ち」 のままで、理由が見えなかった (12/23)。

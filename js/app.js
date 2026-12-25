@@ -3150,6 +3150,14 @@ window.C01 = window.C01 || {};
     return String((s && s.src) || '');
   }
   C01.srcName = srcName;
+  /* v0.3.128 (R12Y191U56 Part 0 · エンジン v0.5.322 out_src_name_doc_type): カードの値ボタンの 出処の名前 — values の (出処, 値) と同じ field_sources 項目の
+     srcName (例 EIR · 計量票) · 見つからない時は今までどおり values の出処。押した時の出処 (src) は変えない */
+  function altName(y, fd, src, v) {
+    var fs = (y && y.field_sources && y.field_sources[fd]) || [];
+    for (var i = 0; i < fs.length; i++) if (fs[i] && fs[i].src === src && String(fs[i].value) === String(v)) return srcName(y, fd, i, fs[i]);
+    return String(src || '');
+  }
+  C01.altName = altName;
   function servePhotos(win, h) {
     var send = function (m) { m.k = h; try { win.postMessage(m, msgOrigin()); } catch (e) { /* タブが閉じた */ } };
     if (!S.jik) { send({ t: 'c01-photo-wait' }); return; }
@@ -3633,7 +3641,7 @@ window.C01 = window.C01 || {};
               var bad = fd === 'ct' && C01.validate && !C01.validate.ctCheckOk(String(a[1]).replace(/[\s-]/g, '').toUpperCase());
               var ng = e.ok === false;
               return '<button class="c01-alt2' + (String(cur) === String(a[1]) ? ' on' : '') + (ng ? ' c01-fmtng' : e.ok === true ? ' c01-fmtok' : '') + '" data-alt="' + esc(y.queue_id) + '|' + i + '"' +
-                (bad ? ' title="チェックデジットが合いません"' : ng ? ' title="船会社のシール番号の形式に合いません"' : '') + '>' + esc(a[0]) + ' <span class="mono">' + esc(a[1]) + '</span>' +
+                (bad ? ' title="チェックデジットが合いません"' : ng ? ' title="船会社のシール番号の形式に合いません"' : '') + '>' + esc(altName(y, fd, a[0], a[1])) + ' <span class="mono">' + esc(a[1]) + '</span>' +
                 (bad ? ' <span class="c01-bad">✗</span>' : '') + (ng ? ' <span class="c01-fmttag">形式不一致</span>' : '') + '</button>';
             }).join('') + (sa.pick && String(cur) === String(sa.pick.a[1]) && (S.qvals[y.queue_id] || {})._auto ? '<span class="c01-fmtpick t2" data-fmtpick="1">形式に合う候補が 1 つ — 選んであります（確かめてから確認）</span>' : '') + '</div>' : '') +
             '</div>';

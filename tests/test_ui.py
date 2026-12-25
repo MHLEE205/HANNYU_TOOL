@@ -4190,6 +4190,14 @@ def r12y22_checks(page, root, shots):
     ok("R12Y187 수 다름 = src 그대로 (같은 결과)", v2 == v0, v2)
     ok("R12Y187 같은 값 두 출처 = 「搬入票・メール本文」", v3["ct"]["srcs"][0]["src"] == "搬入票・メール本文", v3)
     ok("R12Y187 srcName 카드 없음 · 이름 없음 = src", got7[4] == "写真" and got7[5] == "搬入票", got7[4:])
+    # v0.3.128 (R12Y191U56 Part 0): 카드 값 버튼 출처 이름 = altName (values (출처, 값) 과 같은 field_sources 항목의 srcName) · 없음 = values 출처
+    got7b = page.evaluate("""() => { const fs = {t_w: [{src: '搬入票', value: '3700', agree: true}, {src: '搬入票', value: '3800', agree: false}, {src: '写真', value: '3700', agree: true}]};
+        const q = {field_sources: fs, field_source_names: {t_w: ['計量票', 'EIR', '写真']}};
+        return [C01.altName(q, 't_w', '搬入票', '3800'), C01.altName(q, 't_w', '搬入票', 3700), C01.altName(q, 't_w', '写真', '3700'),
+                C01.altName({field_sources: fs}, 't_w', '搬入票', '3800'), C01.altName(q, 't_w', 'Excel', '3700'), C01.altName(null, 't_w', '搬入票', '1')]; }""")
+    ok("R12Y191U56 値ボタン EIR · 計量票 이름", got7b[0] == "EIR" and got7b[1] == "計量票" and got7b[2] == "写真", got7b[:3])
+    ok("R12Y191U56 이름 칸 없음 · 항목 없음 = values 출처 그대로", got7b[3] == "搬入票" and got7b[4] == "Excel" and got7b[5] == "搬入票", got7b[3:])
+    ok("R12Y191U56 값 버튼이 altName 을 씀 (data-alt 그대로)", "esc(altName(y, fd, a[0], a[1]))" in src_ and "data-alt=\"' + esc(y.queue_id) + '|' + i + '\"" in src_, "")
     # v0.3.119 (R12Y191U3 · #497 ②): 書類のダウンロード失敗 = 業者・IV未定 + dl_card (표시만) · 정보 · 次の再試行 · 停止 · 完了 (가명 값)
     got8 = page.evaluate("""() => { const dc = {kind: '書類のダウンロード失敗', packer: 'PK_A', bkg: ['FAKBKG0001'], cy_cut: '2026-12-17', received_at: '2026-12-17T08:00:00+09:00',
             service: ['HENNGE'], attempts: 2, max_tries: 8, next_try: '2026-12-17T09:10:00+09:00', reason_ja: '認証コードのメールが届かない', stopped: false, done_at: null};
@@ -4853,11 +4861,11 @@ def main():
             page.goto(url)
             page.wait_for_selector("#ln-splash", timeout=20000)
             ok("LEENAI_COMMON 로그인 카드 + ローカルプレビュー 버튼", page.locator("#c01-open-server").count() == 1 and page.locator(".ln-logo").count() >= 1)
-            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.127", page.title() == "LEENAI C-01 搬入票 v0.3.127", page.title())
+            ok("탭 제목 = LEENAI C-01 搬入票 v0.3.128", page.title() == "LEENAI C-01 搬入票 v0.3.128", page.title())
             ok("로그인 버튼 활성 (R7A graph)", page.locator("#ln-login-btn").is_enabled())
             page.click("#c01-open-server")
             page.wait_for_selector("body[data-c01-ready='1']", timeout=20000)
-            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.127" in page.locator(".ln-hdr-ver").inner_text())
+            ok("헤더 C-01 · 버전 1곳", page.locator(".ln-header .ln-sys").inner_text() == "C-01" and "v0.3.128" in page.locator(".ln-hdr-ver").inner_text())
             # v0.3.10 #143: 장수 색 = 업체별 범위 (PACKER_A 8장 = 범위 밖 · 9장 = 안) · 범위 없는 업체 = ≤5·≥15
             page.wait_for_timeout(300)
             pa = page.evaluate("""() => [...document.querySelectorAll('tr.c01-row')].map(t => [t.innerText.includes('PACKER_A'),
