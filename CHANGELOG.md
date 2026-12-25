@@ -2,6 +2,12 @@
 
 ✦ Powered by LEENAI Automation System
 
+## 0.3.129 (2026-12-25) — R12Y191U56A: 写真・IV未定 カードにも 「搬入票ではない」 (改善依頼 11 · 12)
+
+- 写真・IV未定 (エンジン `photo_card`) は 業者のファイルが 拡張子 (png · jpg …) だけで 全部画像の時に出る。画像で届いた PICK UP ORDER などの書類も入るのに、「搬入票ではない」 が出ず 「当社の積込写真ではない」 だけだった。
+- `js/app.js`: 写真・IV未定 カードにも 「搬入票ではない」 (理由の窓) を出す。押すと カードのファイル全部の sha16 で `not_hannyuhyo` (「当社の積込写真ではない」 と同じ範囲 · kind なし = 今までの 「搬入票ではない」 と同じ形 · 元に戻せます)。理由ボタン 5 つは 写真の理由 6 つ と重なるので 出さない。ほかのカードは 変わらない。
+- `js/config.js`: 版 0.3.129 · 試験 `tests/test_photo_notours_r12y191u56a.py` (新 · 4 件) · 版の文字 試験 12 か所。
+
 ## 0.3.128 (2026-12-25) — R12Y191U56 Part 0: カードの値ボタンの出処 EIR・計量票
 
 - エンジン v0.5.322 `out_src_name_doc_type` で、EIR・計量票 の値は `field_source_names` が 「EIR」「計量票」 になる (field_sources src・values は 「搬入票」 のまま)。

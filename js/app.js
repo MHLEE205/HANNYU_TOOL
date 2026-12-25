@@ -3732,7 +3732,9 @@ window.C01 = window.C01 || {};
         (q.kind === IDIFF && !isRc && !st.done && !idiffSlotOnly(q) && !idiffCompassOnly(q) ? '<button id="q-idtake" class="c01-btn-ghost2" title="この行の固定を外して 新しい値で Compass に入れ直します（Compass入力 の画面が開きます）">新しい値でCompass再入力</button>' : '') +
         (q.kind === IDIFF && st.done && st.act === 'input_diff_take' && q.iv_no ? '<button id="q-idcompass" class="c01-btn-ghost2">Compass入力 を開く</button>' : '') +
         (q.kind === SAME && !st.done ? '<button id="q-notsame" class="c01-btn-ghost2" title="この 2 行は別のコンテナです（候補を出さなくなります · 元に戻せます）">別のコンテナ</button>' : '') +
-        (canNot && !photoHold(q) ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
+        /* v0.3.129 (R12Y191U56A · 改善依頼 11 · 12): 写真・IV未定 は 拡張子 (png · jpg …) だけで決まる (画像で届いた PICK UP ORDER などの書類も入る) →
+           「搬入票ではない」 も 出す (理由の窓 · 同じ not_hannyuhyo · 元に戻せます)。理由ボタン 5 つは 写真の理由 6 つ と重なるので 出さない */
+        (canNot ? '<button id="q-notours" class="c01-btn-ghost2 danger" title="この書類は搬入票ではありません（ファイルは消しません · 元に戻せます）">搬入票ではない</button>' : '') +
         (canNot && !photoHold(q) ? nhQuickHtml() : '') +
         (canNot && photoHold(q) ? photoNotHtml() : '') +   /* v0.3.116 (R12Y178U2 · #493) */
         (inspDocOn(q) && !st.done ? '<button id="q-inspdoc" class="c01-btn-ghost2" title="検査会社の検査書類 · 検査写真です — 選んだ IV の COTECNA フォルダに入れます（値 · 行は変わりません · 元に戻せます）">検査書類（COTECNA）</button>' : '') +   /* v0.3.94 (R12Y84U4 · #425) */
@@ -3805,7 +3807,7 @@ window.C01 = window.C01 || {};
     if (qiv) qiv.oninput = function () { S.qvals[q.queue_id] = { iv: qiv.value }; if (qiv.value) delete S.qchoice[q.queue_id]; refreshSubmit(q); };
     $('q-skip').onclick = function () { S.qsel = nextQueueId(q); render(); };
     var no = $('q-notours');
-    if (no) no.onclick = function () { notHannyuhyo(q, curF); };
+    if (no) no.onclick = function () { notHannyuhyo(q, photoHold(q) ? null : curF); };   /* v0.3.129 (R12Y191U56A): 写真・IV未定 = 「当社の積込写真ではない」 と同じく カードのファイル全部 */
     document.querySelectorAll('[data-nhq]').forEach(function (b) {                /* v0.3.38 (R9K 0-5 d · #272): 理由ボタン = その理由で すぐ 「搬入票ではない」 */
       b.onclick = function () { notHannyuhyo(q, curF, { code: b.getAttribute('data-nhq'), text: null }); };
     });
